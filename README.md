@@ -49,7 +49,7 @@ Guardline is one detector library behind three entry points. The same rules run 
 ## Highlights
 
 - **53 built-in rules in three families.** Agent attribution (9), environment dumps (15) and token-shaped values (29).
-- **One verdict, three entry points.** `guardline hook` for an agent runtime, the pre-commit hooks and `guardline scan` and `guardline diff` for the command line and CI.
+- **One verdict, three entry points.** `guardline hook` for an agent runtime, the pre-commit hooks, and `guardline scan` and `guardline diff` for the command line and CI.
 - **Never prints a value.** Findings, deny reasons and logs carry rule ids and positions only, and tests prove it across the API, the hook and the command line.
 - **Reads shell the way a shell does.** A lexer decodes quoting and looks through pipes, substitutions, heredocs and wrappers such as `sudo`, `ssh`, `env` and `bash -c`.
 - **Fails closed.** In block mode the hook denies when it cannot judge, and it never searches for a configuration an agent could have written.
