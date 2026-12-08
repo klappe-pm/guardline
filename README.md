@@ -106,6 +106,27 @@ Add it to Claude Code with the settings snippet in [Use with Claude Code](https:
 
 Every rule is an entry in a TOML rule file with an id, a family, a pattern and two examples: one the rule must fire on and one look-alike it must not. The built-in rules ship as package data, and a rule file of your own is loaded the same way. The engine judges text and shell commands against the active rules, and the three entry points are thin wrappers around it.
 
+```mermaid
+flowchart LR
+  hook["guardline hook: agent tool call"]
+  precommit["pre-commit hooks: git commit"]
+  scan["guardline scan and diff: terminal or CI"]
+  library["Detector library: scanner engine and shell lexer"]
+  attribution["attribution family"]
+  envdump["env-dump family"]
+  token["token family"]
+  verdict["Verdict: allow, deny or exit status"]
+  hook --> library
+  precommit --> library
+  scan --> library
+  library --> attribution
+  library --> envdump
+  library --> token
+  attribution --> verdict
+  envdump --> verdict
+  token --> verdict
+```
+
 | Family | Rules | What it catches |
 | --- | --- | --- |
 | attribution | 9 | A co-author trailer, a generated with footer, a session link or a robot byline in authored text |
@@ -116,7 +137,7 @@ Every rule is an entry in a TOML rule file with an id, a family, a pattern and t
 | --- | --- | --- |
 | `guardline hook` | An agent runtime, before a tool call | A tool call payload on standard input |
 | pre-commit hooks | `git commit` | The staged files and the commit message |
-| `guardline scan` and `guardline diff` | A terminal or a CI job | Files, directories, standard input, or the lines a git diff adds |
+| `guardline scan` and `guardline diff` | A terminal or a CI job | Files, directories, standard input or the lines a git diff adds |
 
 Configuration is optional. A `guardline.toml` or a `[tool.guardline]` table sets the mode (`block` or `report`), turns rules off by id, restricts families, adds rule files and sets size limits. The hook reads configuration only from an explicit `--config`, so an agent that can write files cannot switch its own guard off.
 
