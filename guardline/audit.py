@@ -16,8 +16,21 @@ import importlib
 import re
 from typing import Any
 
-_parser: Any = importlib.import_module("re._parser")
-_const: Any = importlib.import_module("re._constants")
+
+def _load_re_internals() -> tuple[Any, Any]:
+    """Load CPython's regex parser and constants modules, with legacy fallback."""
+    candidates = (("re._parser", "re._constants"), ("sre_parse", "sre_constants"))
+    for parser_name, const_name in candidates:
+        try:
+            return importlib.import_module(parser_name), importlib.import_module(const_name)
+        except ImportError:
+            continue
+    raise RuntimeError(
+        "guardline.audit requires CPython's re._parser/re._constants (or sre_parse/sre_constants)"
+    )
+
+
+_parser, _const = _load_re_internals()
 
 WIDE_REPEAT = 16
 """A repeat allowing more than this many repetitions is wide."""

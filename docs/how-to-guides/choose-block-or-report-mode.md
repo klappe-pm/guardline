@@ -45,7 +45,7 @@ The two pre-commit hooks pass `--mode block` themselves, and the last `--mode` o
 ```yaml
 repos:
   - repo: https://github.com/klappe-pm/guardline
-    rev: v0.1.1
+    rev: v1.0.0
     hooks:
       - id: guardline
         args: [--mode, report, --]

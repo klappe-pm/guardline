@@ -4,18 +4,27 @@ All notable changes to this project are documented in this file. The format foll
 
 ## Unreleased
 
+## 1.0.0 (2026-12-16)
+
 ### Added
 
+- `.github/workflows/ci.yml`: continuous integration workflow running the test suite across Python 3.11, 3.12 and 3.13, plus `ruff` and `mypy`, with SHA-pinned actions and least-privilege permissions.
 - `--allow-session-link-field` on `scan`, `diff` and `hook`: a session link may be the whole value of a `session-link:` key line, for projects whose documents record the session that produced them as provenance. When the file is known it must be Markdown inside a `docs` or `local` folder; the key must start its line with nothing after the link; shell commands and commit messages never qualify. Off by default.
 - Token rules for Slack incoming webhook URLs, Google OAuth client secrets and access tokens, DigitalOcean tokens, Shopify tokens, Docker Hub access tokens and Stripe webhook signing secrets; the Slack token rule also matches the `xoxe-` refresh prefix.
 - `env-dump-systemctl-show-environment`, the Linux counterpart of the launchctl rule.
 - The shell splitter follows `runuser`, `pkexec`, `arch`, `nsenter`, `systemd-run`, `sandbox-exec`, `firejail`, the `coproc` keyword, `aws-vault exec --`, `chamber exec --`, and the `run` subcommand of `doppler`, `infisical`, `dotenvx`, `uv`, `poetry` and `pipenv`, including `--command`.
+
+### Changed
+
+- First stable major release (`1.0.0`) for PyPI distribution; updated package status classifier to `Development Status :: 5 - Production/Stable` and updated installation documentation and pre-commit snippets to `v1.0.0`.
+- `guardline.audit` loads CPython's regex parser internals through a dedicated helper with legacy fallback and an explicit error if neither module is present.
 
 ### Fixed
 
 - `guardline hook` fails closed on a payload that is valid JSON but not an object, and on a tool call whose `tool_input` is missing or a bare value. Both used to pass with nothing judged.
 - A shell's `-c` is read as a flag, as bash and POSIX sh read it, so options after it no longer hide the command string: `bash -c -- env`, `bash -c -e printenv` and `sh -c -o errexit 'export -p'` are findings. A cluster that ends in `o`, as in `bash -eo pipefail -c env`, takes its value word.
 - The README family table and the package data reference gave the token family 20 rules instead of the 22 that shipped.
+- Resolved `ruff` lint and formatting issues in `tests/test_session_link_field.py` and `guardline/engine.py`.
 
 ## 0.1.1 (2026-11-02)
 

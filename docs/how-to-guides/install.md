@@ -1,13 +1,13 @@
 # Install
 
-This guide covers every way to install the `guardline` command and how to upgrade it. Guardline needs Python 3.11 or newer and has no runtime dependencies. There is no PyPI package yet, so each method installs from the GitHub repository.
+This guide covers every way to install the `guardline` command and how to upgrade it. Guardline needs Python 3.11 or newer and has no runtime dependencies.
 
 ## With Pipx
 
 `pipx` keeps the command in its own environment and puts it on your path:
 
 ```bash
-pipx install git+https://github.com/klappe-pm/guardline
+pipx install guardline
 ```
 
 Confirm it runs:
@@ -19,7 +19,7 @@ guardline --version
 ## With Pip in a Virtual Environment
 
 ```bash
-python3 -m venv /path/to/venv && /path/to/venv/bin/pip install git+https://github.com/klappe-pm/guardline
+python3 -m venv /path/to/venv && /path/to/venv/bin/pip install guardline
 ```
 
 The command is then `/path/to/venv/bin/guardline`. Use that absolute path in hook settings, because a hook does not always run with your shell's path.

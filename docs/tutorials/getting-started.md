@@ -10,10 +10,10 @@ This tutorial takes a new user from an empty virtual environment to a working se
 
 ## Install the Command
 
-Create a virtual environment and install Guardline into it. Until the package reaches PyPI, install from the repository:
+Create a virtual environment and install Guardline into it:
 
 ```bash
-python3 -m venv /tmp/guardline-tour/venv && /tmp/guardline-tour/venv/bin/pip install git+https://github.com/klappe-pm/guardline
+python3 -m venv /tmp/guardline-tour/venv && /tmp/guardline-tour/venv/bin/pip install guardline
 ```
 
 Confirm the command runs:

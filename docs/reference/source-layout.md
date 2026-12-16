@@ -32,7 +32,7 @@ This page maps the repository: each module of the `guardline` package and each t
 | `docs/` | the documentation, in one tree arranged by Diátaxis quadrant |
 | `scripts/make-banner.py` | writes `.github/guardline-banner.svg`; needs `fonttools`, which the package does not |
 | `requirements/` | the hash pinned build and test tools the release workflow installs, with the small `.in` files they are compiled from |
-| `.github/` | the issue and pull request templates, the banner and the release workflow |
+| `.github/` | the issue and pull request templates, the banner, and the CI and release workflows |
 | `CHANGELOG.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `SUPPORT.md` | the community files |
 | `tests/` | the test suite |
 

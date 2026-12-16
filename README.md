@@ -64,12 +64,6 @@ Guardline needs Python 3.11 or newer. [pipx](https://pipx.pypa.io/) is the easie
 pipx install guardline
 ```
 
-Nothing is published to PyPI yet. Until the first release, install from GitHub:
-
-```bash
-pipx install git+https://github.com/klappe-pm/guardline
-```
-
 Then check that it runs:
 
 ```bash

@@ -12,6 +12,7 @@ from tests.conftest import ROOT
 pytestmark = pytest.mark.repo_only
 
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
+CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 REQUIREMENTS = ROOT / "requirements"
 
 
@@ -32,7 +33,7 @@ def run_commands(block: str) -> list[str]:
     return [line.strip() for line in text.splitlines() if "pip install" in line]
 
 
-def test_only_the_release_workflow_exists() -> None:
+def test_only_the_ci_and_release_workflows_exist() -> None:
     try:
         out = subprocess.run(
             ["git", "ls-files", ".github/workflows"],  # noqa: S607 (git on PATH, fixed arguments, no shell)
@@ -46,7 +47,25 @@ def test_only_the_release_workflow_exists() -> None:
         workflows = []
     if not workflows:
         workflows = sorted(p.name for p in WORKFLOW.parent.iterdir())
-    assert workflows == ["release.yml"]
+    assert workflows == ["ci.yml", "release.yml"]
+
+
+def test_ci_workflow_pins_actions_and_limits_permissions() -> None:
+    text = CI_WORKFLOW.read_text(encoding="utf-8")
+    uses = re.findall(r"uses:\s*(\S+)", text)
+    assert uses
+    for ref in uses:
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), ref
+    for line in text.splitlines():
+        if "uses:" in line:
+            assert re.search(r"# v\d+\.\d+\.\d+$", line), f"no version comment: {line.strip()}"
+    assert re.search(r"^permissions:\n  contents: read$", text, re.MULTILINE)
+    assert "id-token" not in text
+    assert text.count("persist-credentials: false") == text.count("actions/checkout")
+    assert "ruff check ." in text
+    assert "ruff format --check ." in text
+    assert "mypy" in text
+    assert "pytest" in text
 
 
 def test_the_jobs_are_build_test_and_publish() -> None:

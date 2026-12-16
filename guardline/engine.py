@@ -263,8 +263,10 @@ def _session_link_field(text: str, start: int, source: str) -> bool:
     if not names_file:
         return True
     parts = [part for part in normalized.split("/") if part]
-    return bool(parts) and parts[-1].lower().endswith((".md", ".mdx")) and any(
-        part in _SESSION_LINK_FOLDERS for part in parts[:-1]
+    return (
+        bool(parts)
+        and parts[-1].lower().endswith((".md", ".mdx"))
+        and any(part in _SESSION_LINK_FOLDERS for part in parts[:-1])
     )
 
 

@@ -422,3 +422,28 @@ def test_a_single_unbounded_repeat_is_accepted_but_reported(pattern: str) -> Non
 
 def test_a_bounded_pattern_has_no_warning() -> None:
     assert unbounded_repeat_warning("[a-z]{1,40};", re.IGNORECASE) is None
+
+
+def test_audit_internals_loader_falls_back_or_raises_clearly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from guardline import audit
+
+    sentinel_parser, sentinel_const = object(), object()
+
+    def fake_import(name: str) -> object:
+        if name == "sre_parse":
+            return sentinel_parser
+        if name == "sre_constants":
+            return sentinel_const
+        raise ImportError(name)
+
+    monkeypatch.setattr(audit.importlib, "import_module", fake_import)
+    assert audit._load_re_internals() == (sentinel_parser, sentinel_const)
+
+    def fail_import(name: str) -> object:
+        raise ImportError(name)
+
+    monkeypatch.setattr(audit.importlib, "import_module", fail_import)
+    with pytest.raises(RuntimeError, match=r"re\._parser"):
+        audit._load_re_internals()
