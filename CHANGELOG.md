@@ -4,6 +4,37 @@ All notable changes to this project are documented in this file. The format foll
 
 ## Unreleased
 
+## 1.1.0 (2026-12-30)
+
+### Added
+
+- `guardline ui`: a page on your own computer that changes the mode, the rule families, single rules and the skipped files, checks a text, a command or the whole project, and shows the setup text. It listens on 127.0.0.1 only, opens with an address that works once, and stops after 30 minutes without use.
+- `guardline macbolt`: adds a Guardline group to the commands of the MacBolt app, with the settings page and the checks. It shows the change unless `--apply` is given, copies the file first, touches only its own group, and takes it out again with `--remove`.
+- `guardline config set`, `add`, `remove` and `unset` change one setting and keep the comments and the other keys. `guardline rules on` and `off` turn rules on and off in the configuration, and `guardline rules explain` says what a rule catches and whether it is on. A change that guardline would refuse is never written, and `--dry-run` shows it only.
+- `guardline/_request_guards.py`, an unchanged copy of Request Guards 0.1.0 (MIT), recorded in `vendored.json`. It checks each request to the local page.
+- `guardline github-event`: checks the text a GitHub Actions event published. It judges a pull request's title and body, each commit message of a pull request or a push (read with git, each on its own), an issue's title and body, and the body of a comment or a review. It runs the attribution family unless `--families` widens it, skips quoted attribution inside a closed fenced code block of a title, body or comment, and exits 2 when the event cannot be read or the commit range cannot be resolved.
+- `guardline ci`: one command for a CI job. It resolves the base commit (an all-zero or missing base falls back to the merge base with `--default-ref`, then to the whole history), scans the lines the range adds and scans each commit message of the range on its own. A scissors line in one message cannot hide a later message. A shallow clone is an error.
+- Two reusable GitHub workflows, `.github/workflows/github-event.yml` and `.github/workflows/github-event-comment.yml`, that install a named release and run `guardline github-event`, with pinned actions and least permissions. See [Check GitHub Events](docs/how-to-guides/check-github-events.md).
+- `guardline.diffscan.git_diff` takes an optional `head`, to diff from a base to a revision and not to the work tree.
+- An optional `house` rule family, off by default: `house-em-dash`, `house-en-dash`, `house-co-author-trailer`, `house-supabase-secret-key` and `house-codex-task-link`. It ships as package data under `guardline/data/optional/` and is switched on with `optional_families = ["house"]` or `--optional-family house`, in place of a copied rule file. The built-in families and their defaults do not change.
+- An optional `private-names` rule family, off by default, that ships with no terms: four shapes for a home folder path with a user name on macOS, Linux and Windows and for a file address into a home folder. A project's own terms are read at run time from a file outside the repository, named by `GUARDLINE_PRIVATE_TERMS_FILE` or `private_terms_file`, one term or `re:` pattern per line. A finding names the file, the position and `private-names-term-N` and never the term. `private_terms_required = true` makes a missing terms file an error, and `private_names_allow` exempts files by path.
+- `--optional-family NAME` on `hook`, `scan`, `diff`, `rules` and `config`, and the configuration keys `optional_families`, `private_terms_file`, `private_terms_required` and `private_names_allow`.
+- `guardline hook` reads the message file a publishing command names and judges its text with every active family: `git commit`, `tag`, `notes`, `merge` and `commit-tree` with `-F` or `--file`, `gh pr`, `issue` and `release` with `--body-file`, `--notes-file` or `-F`, and `gh api` with `--input` or a field that reads `@FILE`. A relative path is read from the payload's `cwd`, following `cd`, `pushd` and `git -C`.
+- The engine finding `guardline-body-file-unread`: a message file that is missing, not a regular file, a symbolic link, over 1 MiB, named with a variable or a wildcard, written by the same command, or standard input that the command line does not show denies the call. The reason names the path and never the content.
+- `Scanner(read_body_files=..., private_names_allow=...)`, `Scanner.scan_command(..., cwd=...)`, and the modules `guardline.bodyfiles` and `guardline.optional`.
+- How-to guides for both optional families, and a Message Files section in the security model and the hook protocol.
+
+### Security
+
+- The hook denies an agent's command that changes guardline's settings: the new commands, `guardline init` and `guardline ui`, also through `uvx`, `uv run`, `pipx run` and `python -m`. The finding is `guardline-config-edit`, and `--allow-config-edit` lifts it. `guardline init` used to pass.
+
+### Changed
+
+- The generic assignment rule no longer reports a piece key of the payload-cms content contract: the value of a JSON property spelled exactly `"key"` in a `.json` file directly inside a `content` folder, when the value is two to twelve dotted words, each all letters or all digits (`benefits.win.how.1.title`). A token-shaped value there, the same key in any other file or under any other name, and the same text in an agent hook still report.
+- The bounded read behind configuration, rule, terms, event and message files is now `read_regular` from Safe Files 0.2.1 (MIT), copied unchanged into `guardline/_safe_files.py` and recorded with its SHA-256 in `vendored.json`. `guardline/fileio.py` keeps guardline's own messages and errors, so every refusal reads as before. There is still no runtime dependency.
+- `guardline diff` skips files that match the `exclude` globs of the configuration, as `guardline scan` does, so one list serves pre-commit and CI. Pathspec exclusions on the command line still work and combine with it. A configuration with no `exclude` key, and a run with `--no-config`, behave as before.
+- `scan_payload` and the hook now return a finding for `git commit -F FILE`, `gh pr create --body-file FILE` and the other forms above when the file holds a finding or cannot be read. They used to pass, which the security model listed as an open gap. `guardline scan --shell` and `scan_command` without `cwd` are unchanged and read no file.
+
 ## 1.0.0 (2026-12-16)
 
 ### Added

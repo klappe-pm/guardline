@@ -1,0 +1,57 @@
+# Reusable workflow: check the text of a comment, a review or an issue.
+#
+# It runs `guardline github-event` on the body the event carries. Call it from a workflow
+# that runs on issue_comment, pull_request_review_comment, pull_request_review or issues,
+# and never make its check a required one: a comment cannot always be edited away, so an
+# old comment must not block a merge. The job checks out nothing and needs no permission.
+name: github-event-comment
+
+on:
+  workflow_call:
+    inputs:
+      guardline-version:
+        description: The guardline release to install from PyPI, such as 1.2.3. A release number only, never a branch.
+        required: true
+        type: string
+      families:
+        description: Comma separated rule families to run, or all.
+        required: false
+        type: string
+        default: attribution
+      python-version:
+        description: The Python version that runs guardline. 3.11 or later.
+        required: false
+        type: string
+        default: "3.12"
+
+permissions: {}
+
+jobs:
+  github-event-comment:
+    name: github-event-comment
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Refuse an event this workflow is not for
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            issue_comment | pull_request_review_comment | pull_request_review | issues) ;;
+            *) echo "github-event-comment.yml checks comments, reviews and issues only; send pull_request and push to github-event.yml" >&2; exit 2 ;;
+          esac
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ inputs.python-version }}
+      - name: Install guardline
+        env:
+          GUARDLINE_VERSION: ${{ inputs.guardline-version }}
+        run: |
+          case "$GUARDLINE_VERSION" in
+            "" | *[!0-9.]* | .* | *. | *..*) echo "guardline-version must be a release number such as 1.2.3" >&2; exit 2 ;;
+          esac
+          python -m pip install --no-deps "guardline==$GUARDLINE_VERSION"
+      # No checkout: the repository's files, and so its configuration, are never read.
+      - name: Check the text of the event
+        env:
+          FAMILIES: ${{ inputs.families }}
+        run: guardline github-event --no-config --families "$FAMILIES"

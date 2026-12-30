@@ -1,4 +1,4 @@
-"""The ``guardline`` command: hook, scan, diff, rules, init and config.
+"""The ``guardline`` command and its subcommands, from ``hook`` to ``macbolt``.
 
 Exit codes: 0 means clean, or report mode; 1 means block mode found something;
 2 means a usage, configuration or rule file error. The ``hook`` command is the one
@@ -21,6 +21,7 @@ from typing import IO
 
 from guardline import __version__
 from guardline.audit import unbounded_repeat_warning
+from guardline.cicheck import scan_run, without_excluded
 from guardline.config import (
     MODES,
     Config,
@@ -31,14 +32,32 @@ from guardline.config import (
 from guardline.diffscan import git_diff, parse_added_lines, scan_added
 from guardline.engine import Scanner
 from guardline.errors import ConfigError, GuardlineError
+from guardline.github_event import check_event, event_base, read_event
+from guardline.gitrange import DEFAULT_REF, resolve_range
 from guardline.hook import MAX_PAYLOAD_FACTOR, run_hook, startup_failure
-from guardline.initcmd import HOOKS, TARGETS, run_init
+from guardline.initcmd import HOOKS, TARGETS, Plan, run_init, write_plan
+from guardline.macbolt import macbolt_folder, run_macbolt
 from guardline.model import Finding, Rule
+from guardline.optional import OPTIONAL_FAMILIES, optional_rules, terms_file
 from guardline.rules import builtin_rules, load_rule_file, merge_rules, verify_rule_examples
+from guardline.settings import (
+    KEYS,
+    LIST_KEYS,
+    Settings,
+    add_items,
+    load_settings,
+    parse_value,
+    plan_change,
+    remove_items,
+    switch_rules,
+)
+from guardline.ui import run_ui
 
 SKIP_DIRECTORIES = frozenset({".git"})
 """Directories a directory scan never enters. Every other exclusion is the user's choice."""
 SCISSORS = re.compile(r"# -+ >8 -+[ \t]*")
+EVENT_FAMILIES = "attribution"
+"""The families ``github-event`` runs unless ``--families`` widens them."""
 
 
 def _common_parser() -> argparse.ArgumentParser:
@@ -49,6 +68,13 @@ def _common_parser() -> argparse.ArgumentParser:
     parent.add_argument("--disable", action="append", default=[], metavar="RULE_ID")
     parent.add_argument("--rules", action="append", default=[], type=Path, metavar="FILE")
     parent.add_argument("--family", action="append", default=[], metavar="NAME")
+    parent.add_argument(
+        "--optional-family",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="switch on an optional rule family: house or private-names",
+    )
     parent.add_argument(
         "--allow-fenced-attribution",
         action="store_true",
@@ -79,7 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     hook.add_argument(
         "--allow-config-edit",
         action="store_true",
-        help="let the agent write guardline configuration files (a person's decision)",
+        help="let the agent change guardline's settings (a person's decision)",
     )
 
     scan = sub.add_parser(
@@ -108,6 +134,40 @@ def build_parser() -> argparse.ArgumentParser:
     diff.add_argument("--format", choices=("text", "json"), default="text")
     diff.add_argument("paths", nargs="*", type=str)
 
+    ci = sub.add_parser(
+        "ci",
+        parents=[common],
+        allow_abbrev=False,
+        help="scan the added lines and each commit message of a CI run",
+    )
+    ci.add_argument("--base", help="the commit the run compares against; default: from the event")
+    ci.add_argument("--head", default="HEAD", help="the commit the run ends at")
+    ci.add_argument(
+        "--default-ref",
+        default=DEFAULT_REF,
+        help="the branch to compare against when there is no base commit",
+    )
+    ci.add_argument("--repo", type=Path, default=Path("."), help="the repository directory")
+    ci.add_argument("--format", choices=("text", "json"), default="text")
+    ci.add_argument("paths", nargs="*", type=str)
+
+    event = sub.add_parser(
+        "github-event", allow_abbrev=False, help="check the text a GitHub event published"
+    )
+    event.add_argument("--config", type=Path, help="read this guardline.toml or pyproject.toml")
+    event.add_argument("--no-config", action="store_true", help="ignore every configuration file")
+    event.add_argument("--disable", action="append", default=[], metavar="RULE_ID")
+    event.add_argument("--rules", action="append", default=[], type=Path, metavar="FILE")
+    event.add_argument(
+        "--families",
+        default=EVENT_FAMILIES,
+        help="comma separated families to run, or all; default: attribution",
+    )
+    event.add_argument("--event-file", type=Path, help="the event; default: GITHUB_EVENT_PATH")
+    event.add_argument("--event-name", help="the event name; default: GITHUB_EVENT_NAME")
+    event.add_argument("--repo", type=Path, default=Path("."), help="the repository directory")
+    event.add_argument("--format", choices=("text", "json"), default="text")
+
     rules = sub.add_parser(
         "rules", parents=[common], allow_abbrev=False, help="list or check rules"
     )
@@ -120,6 +180,14 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "files", nargs="*", type=Path, help="rule files; default is the built-in rules"
     )
+    explain = actions.add_parser(
+        "explain", allow_abbrev=False, help="say what a rule catches and whether it is on"
+    )
+    explain.add_argument("ids", nargs="+", metavar="RULE_ID")
+    for name, words in (("on", "turn rules on again"), ("off", "turn rules off")):
+        switch = actions.add_parser(name, allow_abbrev=False, help=f"{words} in the configuration")
+        switch.add_argument("ids", nargs="+", metavar="RULE_ID")
+        switch.add_argument("--dry-run", action="store_true", help="show the change only")
 
     init = sub.add_parser(
         "init", allow_abbrev=False, help="choose a mode and rule families and write the config"
@@ -145,6 +213,31 @@ def build_parser() -> argparse.ArgumentParser:
         "show", allow_abbrev=False, help="print what is active and where it came from"
     )
     show.add_argument("--format", choices=("text", "json"), default="text")
+    for name, words, keys in (
+        ("set", "set a value; a list is replaced by the values given", KEYS),
+        ("add", "add values to a list", LIST_KEYS),
+        ("remove", "remove values from a list", LIST_KEYS),
+        ("unset", "go back to the default", KEYS),
+    ):
+        change = config_actions.add_parser(name, allow_abbrev=False, help=words)
+        change.add_argument("key", choices=keys, metavar="KEY", help=", ".join(keys))
+        if name != "unset":
+            change.add_argument("values", nargs="+", metavar="VALUE")
+        change.add_argument("--dry-run", action="store_true", help="show the change only")
+
+    page = sub.add_parser(
+        "ui", allow_abbrev=False, help="change the settings on a page in your browser"
+    )
+    page.add_argument("--config", type=Path, help="edit this guardline.toml or pyproject.toml")
+    page.add_argument("--repo", type=Path, default=Path("."), help="the project folder")
+    page.add_argument("--port", type=int, default=0, help="the port; default: any free one")
+    page.add_argument("--no-open", action="store_true", help="print the address only")
+
+    bolt = sub.add_parser(
+        "macbolt", allow_abbrev=False, help="add guardline's commands to the MacBolt app"
+    )
+    bolt.add_argument("--apply", action="store_true", help="make the change; default: show it")
+    bolt.add_argument("--remove", action="store_true", help="take guardline's commands out again")
     return parser
 
 
@@ -170,10 +263,20 @@ def _setup(
         allow_session_link_field=args.allow_session_link_field,
         allow_config_edit=hook and args.allow_config_edit,
         protected_paths=(
-            [str(path) for path in (args.config, *args.rules, *config.rule_files) if path]
+            [
+                str(path)
+                for path in (
+                    args.config,
+                    *args.rules,
+                    *config.rule_files,
+                    terms_file(config.private_terms_file),
+                )
+                if path
+            ]
             if hook
             else ()
         ),
+        optional_families=args.optional_family,
     )
     mode = args.mode or config.mode or "block"
     return scanner, mode, config
@@ -288,14 +391,64 @@ def _cmd_scan(args: argparse.Namespace, out: IO[str], err: IO[str]) -> int:
 
 
 def _cmd_diff(args: argparse.Namespace, out: IO[str], err: IO[str]) -> int:
-    scanner, mode, _ = _setup(args, args.repo)
+    scanner, mode, config = _setup(args, args.repo)
     _require_text_rules(scanner)
     added = parse_added_lines(
         git_diff(args.repo, staged=args.staged, base=args.base, paths=args.paths)
     )
-    findings = scan_added(scanner, added)
+    findings = scan_added(scanner, without_excluded(added, config.exclude))
     _emit(findings, args.format, mode, out)
     return _exit_for(findings, mode)
+
+
+def _event_file(explicit: Path | None) -> Path | None:
+    named = os.environ.get("GITHUB_EVENT_PATH", "")
+    return explicit or (Path(named) if named else None)
+
+
+def _cmd_ci(args: argparse.Namespace, out: IO[str], err: IO[str]) -> int:
+    scanner, mode, config = _setup(args, args.repo)
+    _require_text_rules(scanner)
+    base = args.base
+    event_file = _event_file(None)
+    if base is None and event_file is not None:
+        base = event_base(read_event(event_file))
+    commits = resolve_range(args.repo, base, args.head, args.default_ref)
+    findings = scan_run(scanner, args.repo, commits, paths=args.paths, exclude=config.exclude)
+    _emit(findings, args.format, mode, out)
+    return _exit_for(findings, mode)
+
+
+def _cmd_github_event(args: argparse.Namespace, out: IO[str], err: IO[str]) -> int:
+    event_file = _event_file(args.event_file)
+    if event_file is None:
+        raise ConfigError("no event: pass --event-file or set GITHUB_EVENT_PATH")
+    event_name = args.event_name or os.environ.get("GITHUB_EVENT_NAME", "")
+    wanted = [name.strip() for name in args.families.split(",") if name.strip()]
+    if not wanted:
+        raise ConfigError("--families must name at least one family, or all")
+    scanner = build_scanner(
+        _load_config(args, args.repo, discover=True),
+        extra_rule_files=args.rules,
+        extra_disable=args.disable,
+        families=None if wanted == ["all"] else wanted,
+    )
+    _require_text_rules(scanner)
+    result = check_event(scanner, event_name, read_event(event_file), args.repo)
+    _emit(result.findings, args.format, "block", out)
+    if args.format == "text":
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            for finding in result.findings:
+                out.write(
+                    f"::error title=guardline::{finding.source}: {finding.rule_id} "
+                    f"at line {finding.line}\n"
+                )
+        if result.findings and result.link:
+            err.write(f"guardline: the text is at {result.link}\n")
+        err.write(
+            f"guardline: {len(result.places)} place(s) checked, {len(result.findings)} finding(s)\n"
+        )
+    return 1 if result.findings else 0
 
 
 def _read_stdin(limit: int | None = None) -> str:
@@ -327,7 +480,63 @@ def _cmd_hook(args: argparse.Namespace, out: IO[str], err: IO[str]) -> int:
     return result.exit_code
 
 
+def _settings(args: argparse.Namespace) -> Settings:
+    if args.no_config:
+        raise ConfigError("--no-config leaves no configuration to change")
+    return load_settings(Path.cwd(), args.config)
+
+
+def _change(plan: Plan, *, dry_run: bool, out: IO[str]) -> int:
+    """Show a change to the configuration file, and write it unless this is a dry run."""
+    if plan.new == (plan.old or ""):
+        out.write(f"No change: {plan.path}\n")
+        return 0
+    out.write(plan.diff())
+    if dry_run:
+        out.write("Nothing written (--dry-run).\n")
+        return 0
+    write_plan(plan)
+    out.write(f"Wrote {plan.path}\n")
+    return 0
+
+
+def _explain_rules(args: argparse.Namespace, out: IO[str]) -> int:
+    """Print what each named rule catches, and whether the configuration has it on."""
+    scanner, _, config = _setup(args)
+    active = {rule.id for rule in scanner.rules}
+    known = {rule.id: rule for name in OPTIONAL_FAMILIES for rule in optional_rules(name)}
+    known |= {rule.id: rule for rule in (*builtin_rules(), *scanner.rules)}
+    unknown = sorted(set(args.ids) - set(known))
+    if unknown:
+        raise ConfigError(f"unknown rule: {', '.join(unknown)}; see guardline rules list")
+    judges = {"text": "text", "args": "shell commands", "word": "shell commands"}
+    for rule_id in dict.fromkeys(args.ids):
+        rule = known[rule_id]
+        if rule_id in active:
+            state = "on"
+        elif rule_id in {*config.disable, *args.disable}:
+            state = f"off (turn it on: guardline rules on {rule_id})"
+        else:
+            state = f"off (the {rule.family} family is off)"
+        out.write(f"{rule_id}\n  catches: {rule.description}\n  family: {rule.family}\n")
+        out.write(f"  judges: {judges[rule.scope]}\n  state: {state}\n")
+    return 0
+
+
+def _cmd_ui(args: argparse.Namespace, out: IO[str], err: IO[str]) -> int:
+    return run_ui(out, args.repo, args.config, port=args.port, browser=not args.no_open)
+
+
+def _cmd_macbolt(args: argparse.Namespace, out: IO[str], err: IO[str]) -> int:
+    return run_macbolt(out, macbolt_folder(), apply=args.apply, remove=args.remove)
+
+
 def _cmd_rules(args: argparse.Namespace, out: IO[str], err: IO[str]) -> int:
+    if args.action == "explain":
+        return _explain_rules(args, out)
+    if args.action in ("on", "off"):
+        plan = switch_rules(_settings(args), args.ids, on=args.action == "on")
+        return _change(plan, dry_run=args.dry_run, out=out)
     if args.action == "list":
         scanner, _, _ = _setup(args)
         rows = [r for r in scanner.rules]
@@ -340,6 +549,10 @@ def _cmd_rules(args: argparse.Namespace, out: IO[str], err: IO[str]) -> int:
         return 0
     rules: tuple[Rule, ...] = builtin_rules()
     to_check: tuple[Rule, ...] = rules
+    for family in dict.fromkeys(args.optional_family):
+        packaged = optional_rules(family)
+        rules = merge_rules(rules, packaged)
+        to_check = (*to_check, *packaged)
     if args.files:
         loaded: list[Rule] = []
         for file in args.files:
@@ -389,7 +602,22 @@ def effective_config(args: argparse.Namespace) -> dict[str, object]:
     }
 
 
+def _change_config(args: argparse.Namespace, out: IO[str]) -> int:
+    settings = _settings(args)
+    if args.action == "unset":
+        plan = plan_change(settings, {args.key: None})
+    elif args.action == "set":
+        plan = plan_change(settings, {args.key: parse_value(args.key, args.values)})
+    elif args.action == "add":
+        plan = add_items(settings, args.key, args.values)
+    else:
+        plan = remove_items(settings, args.key, args.values)
+    return _change(plan, dry_run=args.dry_run, out=out)
+
+
 def _cmd_config(args: argparse.Namespace, out: IO[str], err: IO[str]) -> int:
+    if args.action != "show":
+        return _change_config(args, out)
     info = effective_config(args)
     if args.format == "json":
         out.write(json.dumps(info, indent=2) + "\n")
@@ -429,9 +657,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "hook": _cmd_hook,
         "scan": _cmd_scan,
         "diff": _cmd_diff,
+        "ci": _cmd_ci,
+        "github-event": _cmd_github_event,
         "rules": _cmd_rules,
         "init": _cmd_init,
         "config": _cmd_config,
+        "ui": _cmd_ui,
+        "macbolt": _cmd_macbolt,
     }
     try:
         return handlers[args.command](args, out, err)

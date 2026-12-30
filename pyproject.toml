@@ -57,6 +57,7 @@ include = [
     "/LICENSE",
     "/pyproject.toml",
     "/.pre-commit-hooks.yaml",
+    "/vendored.json",
 ]
 
 [tool.pytest.ini_options]
@@ -75,11 +76,17 @@ show_missing = true
 line-length = 100
 target-version = "py311"
 
+[tool.ruff.format]
+# A vendored copy stays byte for byte as released; tests/test_vendored.py checks its hash.
+exclude = ["guardline/_safe_files.py", "guardline/_request_guards.py"]
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "W", "S", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
+"guardline/_safe_files.py" = ["E501"]
+"guardline/_request_guards.py" = ["E501", "UP"]
 
 [tool.mypy]
 strict = true

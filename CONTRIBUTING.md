@@ -48,7 +48,6 @@ Keep each pull request to one change, describe what it does and how you tested i
 
 Open an issue before starting on one of these, so the approach can be agreed first. Each one is a gap that [Security Model](docs/explanation/security-model.md) lists as open.
 
-- [ ] Judge the text a publishing command reads from a file, such as `git commit -F` and `gh pr create --body-file`
 - [ ] Recognise more publishing commands and git aliases
 - [ ] Detect more programs that print the environment
 - [ ] Add rules for more credential formats

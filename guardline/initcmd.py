@@ -43,8 +43,8 @@ FAMILY_HELP = {
     "env-dump": "shell commands that print the environment or a secret store",
     "token": "token-shaped values such as keys, tokens and private key blocks",
 }
-_TABLE_HEADER = re.compile(r"\s*\[\[?\s*[A-Za-z0-9_-]+(?:\s*\.\s*[A-Za-z0-9_-]+)*\s*\]\]?\s*(#.*)?")
-_OWN_HEADER = re.compile(r"\s*\[\s*tool\s*\.\s*guardline\s*\]\s*(#.*)?")
+TABLE_HEADER = re.compile(r"\s*\[\[?\s*[A-Za-z0-9_-]+(?:\s*\.\s*[A-Za-z0-9_-]+)*\s*\]\]?\s*(#.*)?")
+OWN_HEADER = re.compile(r"\s*\[\s*tool\s*\.\s*guardline\s*\]\s*(#.*)?")
 
 
 def known_families() -> tuple[str, ...]:
@@ -94,11 +94,11 @@ def expected_table(mode: str, families: tuple[str, ...]) -> dict[str, object]:
 
 def _remove_own_table(text: str) -> str:
     lines = text.splitlines(keepends=True)
-    start = next((i for i, line in enumerate(lines) if _OWN_HEADER.fullmatch(line.rstrip())), None)
+    start = next((i for i, line in enumerate(lines) if OWN_HEADER.fullmatch(line.rstrip())), None)
     if start is None:
         return text
     end = next(
-        (i for i in range(start + 1, len(lines)) if _TABLE_HEADER.fullmatch(lines[i].rstrip())),
+        (i for i in range(start + 1, len(lines)) if TABLE_HEADER.fullmatch(lines[i].rstrip())),
         len(lines),
     )
     return "".join(lines[:start] + lines[end:])
@@ -150,7 +150,9 @@ def write_plan(plan: Plan) -> None:
         try:
             descriptor = os.open(path, flags, 0o644)
         except FileExistsError:
-            raise ConfigError(f"{path} appeared while init was running; nothing written") from None
+            raise ConfigError(
+                f"{path} appeared while guardline was running; nothing written"
+            ) from None
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(plan.new)
         return
@@ -160,9 +162,9 @@ def write_plan(plan: Plan) -> None:
             now = handle.read()
             mode = stat.S_IMODE(os.fstat(handle.fileno()).st_mode)
     except (OSError, UnicodeDecodeError):
-        raise ConfigError(f"{path} changed while init was running; nothing written") from None
+        raise ConfigError(f"{path} changed while guardline was running; nothing written") from None
     if now != plan.old:
-        raise ConfigError(f"{path} changed while init was running; nothing written")
+        raise ConfigError(f"{path} changed while guardline was running; nothing written")
     descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=".guardline-init-")
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
@@ -412,6 +414,7 @@ def run_init(args: argparse.Namespace, out: IO[str], cwd: Path | None = None) ->
     out.write(f"\nWrote {path}\n")
     _print_snippets(out, hooks, path, mode, families)
     out.write("\nCheck what is active with: guardline config show\n")
+    out.write("Change it later with: guardline config set, or on a local page: guardline ui\n")
     return 0
 
 

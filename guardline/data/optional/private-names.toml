@@ -1,0 +1,44 @@
+schema_version = 1
+
+# The optional private-names family. It is off until a configuration names it under
+# optional_families, or a command passes --optional-family private-names.
+#
+# It ships with no terms: these rules are shapes only. A project's own terms are read
+# at run time from a file kept outside the repository.
+#
+# The examples spell one letter of each path as a \u escape, so this file holds no
+# home folder path itself.
+
+[[rule]]
+id = "private-names-home-path-macos"
+family = "private-names"
+description = "A macOS home folder path with a user name in it; write the path from the repository root or with a placeholder."
+pattern = '(?<![\w.~%/\\-])/Users/[A-Za-z0-9._-]{1,64}'
+ignore_case = false
+example_fires = "open /\u0055sers/someone/projects/app"
+example_clean = "open src/\u0055sers/list.tsx"
+
+[[rule]]
+id = "private-names-home-path-linux"
+family = "private-names"
+description = "A Linux home folder path with a user name in it; write the path from the repository root or with a placeholder."
+pattern = '(?<![\w.~%/\\-])/home/[A-Za-z0-9._-]{1,64}'
+ignore_case = false
+example_fires = "cd /\u0068ome/someone/projects/app"
+example_clean = "open app/\u0068ome/page.tsx"
+
+[[rule]]
+id = "private-names-home-path-windows"
+family = "private-names"
+description = "A Windows home folder path with a user name in it; write the path from the repository root or with a placeholder."
+pattern = '(?<![A-Za-z0-9])[A-Za-z]:[\\/]{1,4}Users[\\/]{1,4}[A-Za-z0-9._-]{1,64}'
+example_fires = "copy C:\\\u0055sers\\someone\\projects\\app"
+example_clean = "the Users folder on drive C holds one folder per person"
+
+[[rule]]
+id = "private-names-file-address"
+family = "private-names"
+description = "A file address that points into a home folder; link to the file from the repository root."
+pattern = 'file://(?:localhost)?/(?:[A-Za-z]:/)?(?:Users|home)/[A-Za-z0-9._%-]{1,64}'
+example_fires = "see file:///\u0055sers/someone/notes.md"
+example_clean = "see file:///usr/share/doc/notes.md"

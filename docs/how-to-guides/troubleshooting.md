@@ -30,7 +30,7 @@ A directory scan met a symbolic link or special file and did not read it, so it 
 
 ## `guardline-config-edit`
 
-The hook denied a Write, Edit or MultiEdit to `guardline.toml`, to a pyproject.toml that holds or receives a `[tool.guardline]` table, or to the hook's own `--config` file, `--rules` file or a rule file named in that config's `rule_files`. The agent is not allowed to change the configuration of its own guard. A person edits the file, or runs the hook with `--allow-config-edit` for the session that needs it.
+The hook denied a guardline command that changes settings (such as `guardline config set`, `guardline rules off`, `guardline init` or `guardline ui`), or a Write, Edit or MultiEdit to `guardline.toml`, to a pyproject.toml that holds or receives a `[tool.guardline]` table, or to the hook's own `--config` file, `--rules` file or a rule file named in that config's `rule_files`. The agent is not allowed to change the configuration of its own guard. A person edits the file or runs the command in their own terminal, or runs the hook with `--allow-config-edit` for the session that needs it.
 
 ## The Hook Ignores My `guardline.toml`
 
@@ -46,7 +46,7 @@ By design. The hook reads a configuration file only when its command names one w
 
 ## Init Refuses to Write
 
-`guardline: error: ... is a symbolic link; refusing to write through it` means the target is a link. Replace the link with a regular file, or choose the other target. `... appeared while init was running` and `... changed while init was running` mean the file was created or edited after the diff was shown; nothing was written, so run `guardline init` again.
+`guardline: error: ... is a symbolic link; refusing to write through it` means the target is a link. Replace the link with a regular file, or choose the other target. `... appeared while guardline was running` and `... changed while guardline was running` mean the file was created or edited after the diff was shown; nothing was written, so run `guardline init` again.
 
 ## Cannot Read Configuration or Rule File
 

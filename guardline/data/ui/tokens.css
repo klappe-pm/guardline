@@ -1,0 +1,38 @@
+/* The values of design-system-manager/tokens/base.tokens.json. Colors are written here and nowhere else. */
+:root {
+  color-scheme: light dark;
+  --neutral-0: #ffffff;
+  --neutral-50: #f6f7f8;
+  --neutral-100: #e3e5e8;
+  --neutral-300: #a8adb5;
+  --neutral-600: #4a5058;
+  --neutral-800: #22262b;
+  --neutral-900: #14171a;
+  --neutral-950: #0b0d0f;
+  --blue-300: #8fb0ff;
+  --blue-600: #1f4fbf;
+
+  --bg-page: var(--neutral-0);
+  --bg-surface: var(--neutral-50);
+  --text-primary: var(--neutral-900);
+  --text-secondary: var(--neutral-600);
+  --border-default: var(--neutral-100);
+  --border-control: var(--neutral-600);
+  --border-focus: var(--blue-600);
+  --brand-accent: var(--blue-600);
+  --brand-on-accent: var(--neutral-0);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-page: var(--neutral-950);
+    --bg-surface: var(--neutral-900);
+    --text-primary: var(--neutral-50);
+    --text-secondary: var(--neutral-100);
+    --border-default: var(--neutral-800);
+    --border-control: var(--neutral-300);
+    --border-focus: var(--blue-300);
+    --brand-accent: var(--blue-300);
+    --brand-on-accent: var(--neutral-950);
+  }
+}

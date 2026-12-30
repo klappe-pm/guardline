@@ -1,0 +1,47 @@
+schema_version = 1
+
+# The optional house family. It is off until a configuration names it under
+# optional_families, or a command passes --optional-family house.
+#
+# Dashes, the trailer and the key are written with \u escapes or a one letter class,
+# so this file does not trip the rules it holds.
+
+[[rule]]
+id = "house-em-dash"
+family = "house"
+description = "An em dash used as punctuation in authored text; use a comma, period, colon, semicolon or parentheses."
+pattern = "\u2014"
+example_fires = "the plan \u2014 approved today"
+example_clean = "the plan, approved today"
+
+[[rule]]
+id = "house-en-dash"
+family = "house"
+description = "An en dash used as punctuation or in a range; use a comma, a colon, or the word to."
+pattern = "\u2013"
+example_fires = "pages 3\u20135"
+example_clean = "pages 3 to 5"
+
+[[rule]]
+id = "house-co-author-trailer"
+family = "house"
+description = "A co-author trailer from any author, for a repository that forbids attribution of any kind."
+pattern = '^[ \t]*co-authored-[b]y[ \t]*:'
+example_fires = "fix: parser\n\nCo-Authored-\u0042y: Test <test@example.org>"
+example_clean = "fix: parser\n\nReviewed with the team"
+
+[[rule]]
+id = "house-supabase-secret-key"
+family = "house"
+description = "A Supabase secret key literal, wherever it appears, including straight inside a call."
+pattern = 'sb_secret_[A-Za-z0-9]{20,128}'
+example_fires = "createClient(url, \"sb_secret_\u0061bcdefghijklmnopqrstuvwxyz0123456789ABCDE\")"
+example_clean = "const sb_secret_rotation_interval_seconds = 3600"
+
+[[rule]]
+id = "house-codex-task-link"
+family = "house"
+description = "A link back to a Codex task, which is a link back to an agent session."
+pattern = 'chatgpt\.com/codex/(?:tasks?/)?task_[A-Za-z0-9_-]{4,128}'
+example_fires = "see https://chatgpt.com/codex/tasks/task_\u0065_0123456789abcdef"
+example_clean = "see https://example.com/codex/tasks/overview"

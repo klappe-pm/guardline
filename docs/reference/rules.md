@@ -84,7 +84,38 @@ Token-shaped rules judge text, and also the whole text of a shell command, so a 
 | `token-hex-run-near-keyword` | text | A hexadecimal run of thirty-two or more characters directly after the word key, token, secret or password. |
 | `token-base64-run-near-keyword` | text | A mixed case base64 run of forty or more characters assigned to a name ending in key, token or secret. |
 
-Prefix rules start at a token boundary and cap the length of the run they read, which keeps scan time linear. The generic assignment rule ignores some dotted identifier chains (`settings.env.api_key`) and a `secret://` reference, while dotted password and secret assignments remain findings. Two public reference shapes are exempt: a copy key under exactly `data-copy-key`, `titleKey` or `textKey` in the `pages` or `global` namespace (`data-copy-key` also as a quoted object property), and a lowercase CSS variable under the bare name `token`. A value is exempt only if every word is all letters or all digits. Value shape alone proves nothing, so other names, namespaces and password or secret assignments remain findings, and type annotations still do not prove a value is public. The separate typed assignment pattern covers a limited bounded syntax and does not parse or inspect complete object initializers; it can miss values outside that syntax or after an earlier matching literal.
+Prefix rules start at a token boundary and cap the length of the run they read, which keeps scan time linear. The generic assignment rule ignores some dotted identifier chains (`settings.env.api_key`) and a `secret://` reference, while dotted password and secret assignments remain findings. Two public reference shapes are exempt: a copy key under exactly `data-copy-key`, `titleKey` or `textKey` in the `pages` or `global` namespace (`data-copy-key` also as a quoted object property), and a lowercase CSS variable under the bare name `token`. A third shape is a piece key of the payload-cms content contract: the value of a JSON property spelled exactly `"key"`, when the text is a `.json` file directly inside a folder named `content`, and the value is two to twelve dotted words (`benefits.win.how.1.title`). The same key in any other file, under any other name, or written through an agent hook (whose text names no file) remains a finding. A value is exempt only if every word is all letters or all digits. Value shape alone proves nothing, so other names, namespaces and password or secret assignments remain findings, and type annotations still do not prove a value is public. The separate typed assignment pattern covers a limited bounded syntax and does not parse or inspect complete object initializers; it can miss values outside that syntax or after an earlier matching literal.
+
+## Optional Families
+
+Two more families ship in the package and are off until a project switches them on, with `optional_families` in the configuration or `--optional-family NAME` on the command line. They are not counted among the built-in rules above, and with neither switched on no verdict changes. [Use the House Rules](../how-to-guides/use-the-house-rules.md) and [Check for Private Names](../how-to-guides/check-for-private-names.md) show how to switch each one on.
+
+### House
+
+House rules judge text: commit messages, pull request bodies, added lines and message fields, and the whole text of a shell command. They are the rules several projects used to copy as a rule file of their own.
+
+| rule id | scope | what it catches |
+| --- | --- | --- |
+| `house-em-dash` | text | An em dash used as punctuation in authored text; use a comma, period, colon, semicolon or parentheses. |
+| `house-en-dash` | text | An en dash used as punctuation or in a range; use a comma, a colon, or the word to. |
+| `house-co-author-trailer` | text | A co-author trailer from any author, for a repository that forbids attribution of any kind. |
+| `house-supabase-secret-key` | text | A Supabase secret key literal, wherever it appears, including straight inside a call. |
+| `house-codex-task-link` | text | A link back to a Codex task, which is a link back to an agent session. |
+
+The family has no rule for a hyphen used as a dash, spaced or doubled. A rule is one pattern over text with no knowledge of the file type or of where prose ends and code begins, and the same characters are a command option, the end of options, a list marker, a table rule, a YAML item and a subtraction. No pattern separates those from punctuation, so the rule would fire on ordinary code and commands. Writing style inside files belongs to a prose linter.
+
+### Private-Names
+
+Private-names rules judge text for a home folder path with a user name in it. The package ships these four shapes and no terms: it knows no name, no project and no code. A project's own terms are read at run time from a private terms file kept outside the repository, and each term becomes a rule named `private-names-term-N`, where N is the line of the terms file it came from. A finding names the file, the position and that id, and never the term.
+
+| rule id | scope | what it catches |
+| --- | --- | --- |
+| `private-names-home-path-macos` | text | A macOS home folder path with a user name in it; write the path from the repository root or with a placeholder. |
+| `private-names-home-path-linux` | text | A Linux home folder path with a user name in it; write the path from the repository root or with a placeholder. |
+| `private-names-home-path-windows` | text | A Windows home folder path with a user name in it; write the path from the repository root or with a placeholder. |
+| `private-names-file-address` | text | A file address that points into a home folder; link to the file from the repository root. |
+
+The macOS and Linux shapes match only where the path starts: after a space, a quote, a colon, an equals sign or the start of a line. A folder of that name deeper in a path, as in a source tree or a web address, is not a home folder and is not a finding. A web route that begins with the Linux home folder name does match; disable `private-names-home-path-linux` or list the file in `private_names_allow` where that happens.
 
 ## Engine Findings
 
@@ -95,5 +126,6 @@ These findings come from the engine, not from a rule file, and cannot be disable
 | `guardline-input-too-large` | the input is longer than the configured limit and was not scanned. The hook's deny reason repeats the finding's description, so it says which limit was hit. In the hook it is also raised when the string values and dictionary keys of one tool input together, or its command values together, exceed the limit |
 | `guardline-findings-truncated` | more than 1000 findings; the rest are not listed |
 | `guardline-command-too-complex` | a shell command hit a parser limit (more than 100000 words across everything nested in it, nesting deeper than 8, or more than 5000 commands), or a tool input nests deeper than 16 levels or holds more than 2000 strings or more than 2000 dictionary keys, so what was found is incomplete |
-| `guardline-config-edit` | the hook saw a Write, Edit or MultiEdit to `guardline.toml`, to a pyproject.toml that holds or receives a `[tool.guardline]` table, or to the hook's own `--config` file, a `--rules` file or a rule file named by that config's `rule_files`; allowed only by `--allow-config-edit` |
+| `guardline-config-edit` | the hook saw a command that changes guardline's settings (`guardline config set`, `rules off`, `init`, `ui` and the like), or a Write, Edit or MultiEdit to `guardline.toml`, to a pyproject.toml that holds or receives a `[tool.guardline]` table, or to the hook's own `--config` file, a `--rules` file or a rule file named by that config's `rule_files`; allowed only by `--allow-config-edit` |
 | `guardline-file-skipped` | a directory scan met a symbolic link or special file and did not read it |
+| `guardline-body-file-unread` | a publishing command names a message file, such as `git commit -F FILE` or `gh pr create --body-file FILE`, and the file could not be read safely, so its text was not judged. The description says why: the file does not exist, is not a regular file, is a symbolic link, is larger than 1 MiB, has a path or a folder that is worked out when the command runs, is standard input that the command line does not show, is written by the same command, or is one of more than 8. Raised by the hook and by `scan_payload`, and by `scan_command` when it is given a folder |

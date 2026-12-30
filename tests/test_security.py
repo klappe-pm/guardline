@@ -251,10 +251,14 @@ def test_known_text_bypass_is_still_open(name: str) -> None:
     assert scan_text(KNOWN_TEXT_BYPASSES[name]) == [], name
 
 
-def test_attribution_in_a_file_a_command_names_is_not_read() -> None:
+def test_a_file_a_command_names_is_read_only_where_the_folder_is_known(tmp_path: Path) -> None:
+    """A tool call has a folder, so its message file is read. Bare command text has none."""
     command = "git commit -F message.txt"
     assert scan_command(command) == []
-    assert scan_payload({"tool_input": {"command": command}}) == []
+    payload = {"tool_input": {"command": command}, "cwd": str(tmp_path)}
+    assert [f.rule_id for f in scan_payload(payload)] == ["guardline-body-file-unread"]
+    (tmp_path / "message.txt").write_text(f"fix: parser\n\n{TRAILER}\n", encoding="utf-8")
+    assert "attribution-co-author-trailer" in {f.rule_id for f in scan_payload(payload)}
 
 
 def test_footer_helper_text_is_really_a_footer() -> None:

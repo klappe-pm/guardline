@@ -33,7 +33,7 @@ def run_commands(block: str) -> list[str]:
     return [line.strip() for line in text.splitlines() if "pip install" in line]
 
 
-def test_only_the_ci_and_release_workflows_exist() -> None:
+def test_only_the_ci_the_release_and_the_two_reusable_workflows_exist() -> None:
     try:
         out = subprocess.run(
             ["git", "ls-files", ".github/workflows"],  # noqa: S607 (git on PATH, fixed arguments, no shell)
@@ -47,7 +47,7 @@ def test_only_the_ci_and_release_workflows_exist() -> None:
         workflows = []
     if not workflows:
         workflows = sorted(p.name for p in WORKFLOW.parent.iterdir())
-    assert workflows == ["ci.yml", "release.yml"]
+    assert workflows == ["ci.yml", "github-event-comment.yml", "github-event.yml", "release.yml"]
 
 
 def test_ci_workflow_pins_actions_and_limits_permissions() -> None:

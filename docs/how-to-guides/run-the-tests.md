@@ -85,6 +85,9 @@ The adversarial timing tests in `tests/test_security.py` feed large inputs and t
 - `test_cli.py`: the command line, its exit statuses and its output formats.
 - `test_config.py`: configuration discovery, validation and rule assembly.
 - `test_init.py`: `guardline init` for every mode and family combination, the interactive questions, refusing to overwrite, the printed snippets, and `guardline config show`.
+- `test_settings.py`: the commands that change settings keep the rest of the file, refuse a bad change, and are denied to an agent by the hook.
+- `test_ui.py`: the local page's server, against a throwaway folder: the key, the refused callers, what a save writes and what a check says.
+- `test_macbolt.py`: adding and removing the MacBolt group, against a throwaway folder.
 - `test_diff.py`: scanning added lines, against a throwaway local git repository.
 - `test_consistency.py`: the same input gets the same verdict from the API, the hook, the file scan, the diff scan and the pre-commit entries.
 - `test_security.py`: no value in any output, bounded work on adversarial input, fail closed, and the pinned list of known bypasses.

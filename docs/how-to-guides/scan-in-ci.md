@@ -1,6 +1,16 @@
 # Scan in CI
 
-This guide runs Guardline in a CI job so a pull request that adds a credential or an attribution line fails the build. The command needs no network and no services. This repository ships no CI workflow of its own; the commands below work in any system that can run a command.
+This guide runs Guardline in a CI job so a pull request that adds a credential or an attribution line fails the build. The command needs no network and no services. The commands below work in any system that can run a command. To check what people type on GitHub itself (a pull request body, a comment), see [check GitHub events](check-github-events.md).
+
+## One Command for a Pull Request or a Push
+
+`guardline ci` does the two scans a CI job needs: the lines the commit range adds, and each commit message of the range.
+
+```bash
+guardline ci --repo /path/to/checkout --base "$BASE"
+```
+
+Pass the base commit your CI system gives you. In GitHub Actions leave `--base` out: the command reads it from the event file. A missing or all-zero base (a push that creates a branch) falls back to the commits that are not on `origin/main`, and `--default-ref` names another branch. The checkout must hold the full history (`fetch-depth: 0` in `actions/checkout`); a shallow clone is an error, not a pass. Files that match `exclude` in the configuration are skipped, so the list your pre-commit hook uses serves CI too.
 
 ## Scan the Work Tree
 
@@ -22,7 +32,7 @@ Findings are reported at the line numbers of the new file. Add `--staged` to sca
 
 ## Scan Commit Messages
 
-Write the messages to a file and scan it:
+`guardline ci` scans each message on its own and names the commit of a finding. Without it, write the messages to a file and scan it. Do not add `--commit-msg` to that scan: it blanks everything below a scissors line, so one message could hide the ones after it.
 
 ```bash
 git -C /path/to/checkout log --format=%B origin/main..HEAD > /path/to/messages.txt && guardline scan /path/to/messages.txt

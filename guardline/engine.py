@@ -9,12 +9,24 @@ matched text.
 from __future__ import annotations
 
 import bisect
+import fnmatch
+import json
 import os
 import re
 import shlex
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
+from guardline.bodyfiles import (
+    MAX_BODY_FILES,
+    REASON_COUNT,
+    REASON_STDIN,
+    BodyFile,
+    find_body_files,
+    path_label,
+    read_body_file,
+)
+from guardline.fileio import FileRefused
 from guardline.model import ENGINE_FAMILY, Finding, Rule
 from guardline.rules import builtin_rules
 from guardline.shell import (
@@ -39,8 +51,10 @@ TRUNCATED_RULE = "guardline-findings-truncated"
 TOO_COMPLEX_RULE = "guardline-command-too-complex"
 CONFIG_EDIT_RULE = "guardline-config-edit"
 FILE_SKIPPED_RULE = "guardline-file-skipped"
+BODY_FILE_RULE = "guardline-body-file-unread"
 
 ATTRIBUTION_FAMILY = "attribution"
+PRIVATE_NAMES_FAMILY = "private-names"
 
 # A word is all letters or all digits: a mixed word such as v4lue has a token trait.
 _REFERENCE_WORD = r"(?:[a-z]+|[0-9]+)(?:-(?:[a-z]+|[0-9]+))*"
@@ -51,6 +65,12 @@ _COPY_REFERENCE = re.compile(
 )
 _COPY_PROPERTY_REFERENCE = re.compile(
     rf"""key(["'])[ \t]*:[ \t]*(["'])(?:pages|global)(?:\.{_REFERENCE_WORD}){{1,8}}\2"""
+)
+# A piece key of the payload-cms content contract: dotted words, each all letters or all
+# digits (hyphens may join them), at least two and at most twelve. It is allowed only as
+# the value of a JSON property named exactly "key" in a content file (see below).
+_CONTENT_PIECE_KEY = re.compile(
+    rf"""key"[ \t]*:[ \t]*"{_REFERENCE_WORD}(?:\.{_REFERENCE_WORD}){{1,11}}\""""
 )
 _CSS_VARIABLE_REFERENCE = re.compile(rf"""token["']?[ \t]*:[ \t]*(["'])--{_REFERENCE_WORD}\1""")
 _COPY_ATTRIBUTE_PREFIXES = {"data-copy-": "key", "title": "Key", "text": "Key"}
@@ -86,6 +106,12 @@ _EDIT_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
 _COMMAND_KEYS = frozenset(_COMMAND_FIELDS)
 _MESSAGE_KEYS = frozenset(_MESSAGE_FIELDS)
 _KNOWN_KEYS = _COMMAND_KEYS | _MESSAGE_KEYS | {"edits", "file_path", "old_string"}
+_OWN_RUNNERS = re.compile(r"guardline|uvx|uv|pipx|python[0-9.]*")
+_OWN_CHANGES = {
+    "config": frozenset({"set", "unset", "add", "remove"}),
+    "rules": frozenset({"on", "off"}),
+}
+_OWN_WRITERS = frozenset({"init", "ui"})
 MAX_PAYLOAD_DEPTH = 16
 """Deepest nesting of a tool input that is walked."""
 MAX_PAYLOAD_LEAVES = 2000
@@ -93,6 +119,21 @@ MAX_PAYLOAD_LEAVES = 2000
 MAX_PAYLOAD_KEYS = 2000
 """Most dictionary keys of a tool input that are judged."""
 _GIT_BINARY = "git-"
+
+
+def _changes_own_settings(simple: SimpleCommand) -> bool:
+    """Whether a command is guardline itself, asked to change its own configuration."""
+    if not _OWN_RUNNERS.fullmatch(simple.program):
+        return False
+    calls = [simple.args] if simple.program == "guardline" else []
+    for index, word in enumerate(simple.args):
+        # ``uvx guardline@1.1.0 ui``, ``python -m guardline init`` and the like.
+        if re.split(r"[=@]", os.path.basename(word))[0].lower() == "guardline":
+            calls.append(simple.args[index + 1 :])
+    return any(
+        args and (args[0] in _OWN_WRITERS or _OWN_CHANGES.get(args[0], frozenset()) & {*args[1:]})
+        for args in calls
+    )
 
 
 def _is_public_reference(text: str, start: int, matched: str) -> bool:
@@ -114,6 +155,25 @@ def _is_public_reference(text: str, start: int, matched: str) -> bool:
         if copy.group(1) == name and boundary >= 0 and text.startswith(prefix, boundary):
             return boundary == 0 or text[boundary - 1].isspace()
     return False
+
+
+def _is_content_piece_key(text: str, start: int, matched: str, source: str) -> bool:
+    """Whether a generic assignment is a piece key in a payload-cms content file.
+
+    Three things must all hold. The file is a ``.json`` file directly inside a folder
+    named ``content``, as the content contract places a product's copy. The name is a
+    JSON property spelled exactly ``"key"``, so ``"api_key"`` or ``"KEY"`` still fire.
+    The value is dotted lower case words or numbers (``benefits.win.how.1.title``), so
+    a value with capitals, a mixed word, ``_``, ``/``, ``+`` or ``=`` still fires.
+    """
+    parts = [part for part in source.replace("\\", "/").split("/") if part]
+    if len(parts) < 2 or parts[-2] != "content" or not parts[-1].endswith(".json"):
+        return False
+    if not _CONTENT_PIECE_KEY.fullmatch(matched):
+        return False
+    if start < 1 or text[start - 1] != '"':
+        return False
+    return start == 1 or text[start - 2].isspace() or text[start - 2] in "{,"
 
 
 class _Lines:
@@ -228,6 +288,18 @@ def _only_attribution(rule: Rule) -> bool:
     return rule.family == ATTRIBUTION_FAMILY
 
 
+def _path_matches(path: str, patterns: Sequence[str]) -> bool:
+    """Whether a path matches a glob: as a whole, by its file name, or from any folder down."""
+    posix = path.replace("\\", "/")
+    name = posix.rsplit("/", 1)[-1]
+    return any(
+        fnmatch.fnmatch(posix, pattern)
+        or fnmatch.fnmatch(name, pattern)
+        or fnmatch.fnmatch(posix, "*/" + pattern)
+        for pattern in patterns
+    )
+
+
 def _word_candidates(word: str) -> Iterable[str]:
     """Yield a word, its normalised path, and the value of a ``name=value`` word likewise."""
     yield word
@@ -291,6 +363,14 @@ class Scanner:
             Write, Edit or MultiEdit that targets a guardline configuration file.
         protected_paths: extra files (the hook's own ``--config`` and rule files)
             that ``scan_payload`` also protects from edits.
+        read_body_files: when True (the default), a message file that a publishing
+            command names, such as ``git commit -F FILE`` or ``gh pr create --body-file
+            FILE``, is read and judged, and a file that cannot be read safely is a
+            ``guardline-body-file-unread`` finding. It applies where the folder the
+            command runs in is known: in ``scan_payload``, and in ``scan_command`` when
+            ``cwd`` is given.
+        private_names_allow: glob patterns of file paths where rules of the
+            ``private-names`` family do not report.
     """
 
     def __init__(
@@ -304,6 +384,8 @@ class Scanner:
         families: Iterable[str] | None = None,
         allow_config_edit: bool = False,
         protected_paths: Iterable[str] = (),
+        read_body_files: bool = True,
+        private_names_allow: Iterable[str] = (),
     ) -> None:
         chosen = tuple(rules) if rules is not None else builtin_rules()
         wanted = frozenset(families) if families is not None else None
@@ -313,6 +395,8 @@ class Scanner:
         self.max_text_chars = max_text_chars
         self.max_command_chars = max_command_chars
         self.allow_config_edit = allow_config_edit
+        self.read_body_files = read_body_files
+        self.private_names_allow = tuple(private_names_allow)
         self._protected = frozenset(os.path.realpath(path) for path in protected_paths)
         self._text_rules = tuple(rule for rule in self.rules if rule.scope == "text")
         self._command_rules = tuple(rule for rule in self.rules if rule.scope != "text")
@@ -345,6 +429,12 @@ class Scanner:
                     continue
                 if rule.id == "token-generic-assignment" and _is_public_reference(
                     text, match.start(), match.group(0)
+                ):
+                    continue
+                if (
+                    rule.id == "token-generic-assignment"
+                    and field_source is not None
+                    and _is_content_piece_key(text, match.start(), match.group(0), field_source)
                 ):
                     continue
                 if rule.family == ATTRIBUTION_FAMILY and _in_ranges(match.start(), fenced):
@@ -418,11 +508,25 @@ class Scanner:
         Returns:
             Findings ordered by position. Empty means clean.
         """
+        return self._judge_text(text, source, include_attribution, source)
+
+    def _include(self, attribution: bool, path: str | None) -> Callable[[Rule], bool]:
+        """Return the rule filter for one text: its families, less any its path allows."""
+        include = _all if attribution else _not_attribution
+        if path is None or not self.private_names_allow:
+            return include
+        if not _path_matches(path, self.private_names_allow):
+            return include
+        return lambda rule: rule.family != PRIVATE_NAMES_FAMILY and include(rule)
+
+    def _judge_text(
+        self, text: str, source: str, include_attribution: bool, path: str | None
+    ) -> list[Finding]:
         if len(text) > self.max_text_chars:
             return [self._too_large(source, self.max_text_chars)]
         text = text.replace("\x00", "")
         lines = _Lines(text)
-        include = _all if include_attribution else _not_attribution
+        include = self._include(include_attribution, path)
         return self._finish(
             [
                 self._finding(rule, source, lines, at)
@@ -469,7 +573,75 @@ class Scanner:
         texts.extend(parse.heredocs)
         return texts
 
-    def scan_command(self, command: str, source: str = "<command>") -> list[Finding]:
+    def _unread(self, label: str, reason: str) -> Finding:
+        return self._engine_finding(
+            BODY_FILE_RULE,
+            f"A message file the command names was not judged: {reason}.",
+            label,
+        )
+
+    def _body_text_findings(self, body: BodyFile, text: str, label: str) -> list[Finding]:
+        """Judge the text of one message file. Positions are those of the file."""
+        if len(text) > self.max_text_chars:
+            return [self._too_large(label, self.max_text_chars)]
+        include = _all if body.attribution else _not_attribution
+        lines = _Lines(text)
+        findings = [
+            self._finding(rule, label, lines, at) for rule, at in self._text_matches(text, include)
+        ]
+        if body.kind != "json":
+            return findings
+        # A JSON request body escapes its line breaks, which hides a trailer that must
+        # start a line, so its strings are judged decoded as well.
+        try:
+            decoded = json.loads(text)
+        except (ValueError, RecursionError):
+            return findings
+        leaves: list[tuple[str, str | None, str]] = []
+        try:
+            self._collect(decoded, label, None, 0, leaves, [0])
+        except _TooBig:
+            findings.append(self._unread(label, "its JSON nests too deeply or holds too much"))
+        for path, key, value in leaves:
+            chosen = _all if key in _MESSAGE_KEYS else _not_attribution
+            inner = _Lines(value)
+            findings.extend(
+                self._finding(rule, path, inner, at)
+                for rule, at in self._text_matches(value, chosen)
+            )
+        return findings
+
+    def _body_file_findings(self, parse: ShellParse, cwd: str) -> list[Finding]:
+        """Read and judge every message file the publishing commands name."""
+        findings: list[Finding] = []
+        bodies = find_body_files(parse.commands, cwd, is_authoring_command)
+        if len(bodies) > MAX_BODY_FILES:
+            findings.append(self._unread(path_label(bodies[MAX_BODY_FILES].argument), REASON_COUNT))
+        for body in bodies[:MAX_BODY_FILES]:
+            label = path_label(body.paths[0] if body.paths else body.argument)
+            if body.problem == REASON_STDIN and (body.command.stdin or parse.heredocs):
+                # The text is in the command line and is judged with it.
+                continue
+            if body.problem is not None:
+                findings.append(self._unread(label, body.problem))
+                continue
+            refusal = ""
+            read = False
+            for path in body.paths:
+                try:
+                    text = read_body_file(path)
+                except FileRefused as refused:
+                    refusal = refusal or str(refused)
+                    continue
+                read = True
+                findings.extend(self._body_text_findings(body, text, path_label(path)))
+            if not read:
+                findings.append(self._unread(label, refusal))
+        return findings
+
+    def scan_command(
+        self, command: str, source: str = "<command>", *, cwd: str | None = None
+    ) -> list[Finding]:
         """Scan a shell command string.
 
         Command rules (scope ``args`` and ``word``) judge each simple command the
@@ -481,9 +653,17 @@ class Scanner:
         text fed to it on standard input by a here-string or a piped echo or printf,
         plus heredoc bodies when such a command is present.
 
+        With ``cwd``, a message file that a publishing command names (``git commit -F``,
+        ``gh pr create --body-file``, ``gh api --input`` and the like) is read and its
+        text is judged with every family. Such a finding names the file as its source.
+        A file that cannot be read safely is a ``guardline-body-file-unread`` finding.
+        A command that changes guardline's own settings is reported too, unless
+        ``allow_config_edit``.
+
         Args:
             command: the command text.
             source: a label for findings.
+            cwd: the folder the command runs in. Without it no message file is read.
 
         Returns:
             Findings ordered by position. Empty means clean. A command that hit a
@@ -503,6 +683,18 @@ class Scanner:
                     source,
                 )
             )
+        if cwd is not None and not self.allow_config_edit:
+            for simple in parse.commands:
+                if _changes_own_settings(simple):
+                    findings.append(
+                        self._engine_finding(
+                            CONFIG_EDIT_RULE,
+                            "A command that changes guardline's settings could switch the guard "
+                            "off.",
+                            source,
+                        )
+                    )
+                    break
         for simple in parse.commands:
             for rule in self._command_rules:
                 if self._command_matches(simple, rule):
@@ -521,6 +713,8 @@ class Scanner:
         for offset, text in self._authored(parse):
             for rule, _ in self._text_matches(text, _only_attribution):
                 findings.append(self._finding(rule, source, lines, offset))
+        if cwd is not None and self.read_body_files:
+            findings.extend(self._body_file_findings(parse, cwd))
         return self._finish(findings, source)
 
     # payloads ---------------------------------------------------------
@@ -659,13 +853,17 @@ class Scanner:
         if commands > self.max_command_chars:
             findings.append(self._too_large("tool_input", self.max_command_chars))
             return findings
+        named = payload.get("cwd")
+        cwd = named if isinstance(named, str) and named else os.getcwd()
+        target: str | None = None
+        if payload.get("tool_name") in _EDIT_TOOLS and isinstance(tool_input, dict):
+            written = tool_input.get("file_path") or tool_input.get("notebook_path")
+            target = written if isinstance(written, str) else None
         for path, key, value in leaves:
             if key in _COMMAND_KEYS:
-                findings.extend(self.scan_command(value, path))
-            elif key in _MESSAGE_KEYS:
-                findings.extend(self.scan_text(value, path))
+                findings.extend(self.scan_command(value, path, cwd=cwd))
             else:
-                findings.extend(self.scan_text(value, path, include_attribution=False))
+                findings.extend(self._judge_text(value, path, key in _MESSAGE_KEYS, target))
             if len(findings) > MAX_FINDINGS:
                 break
         return self._finish(findings, "tool_input", truncated=len(findings) > MAX_FINDINGS)
@@ -687,6 +885,7 @@ def scan_payload(payload: Any, **options: Any) -> list[Finding]:
 
 
 __all__ = [
+    "BODY_FILE_RULE",
     "CONFIG_EDIT_RULE",
     "DEFAULT_MAX_COMMAND_CHARS",
     "DEFAULT_MAX_TEXT_CHARS",

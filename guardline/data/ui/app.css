@@ -1,0 +1,102 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-padding-top: 1.5rem; }
+body {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  /* Arial first: a system that lacks the first name may answer with a font we do not use. */
+  font: 1rem/1.5 Arial, "Liberation Sans", sans-serif;
+}
+nav {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1.5rem 1rem;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-default);
+}
+nav a {
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.375rem;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+nav a:hover { text-decoration: underline; }
+nav a[aria-current] { background: var(--border-default); font-weight: 600; }
+nav button { margin-top: auto; }
+.name { margin: 0 0 1rem; padding: 0 0.75rem; font-weight: 600; }
+.name span { color: var(--text-secondary); font-weight: 400; }
+main { max-width: 54rem; padding: 1.5rem 2rem 7rem; }
+h1 { margin: 0; font-size: 1.75rem; line-height: 1.2; }
+h2 { margin: 0 0 1rem; font-size: 1.25rem; }
+h3 { margin: 1.5rem 0 0.25rem; font-size: 1rem; }
+section { padding: 2rem 0; border-bottom: 1px solid var(--border-default); }
+section:last-child { border-bottom: 0; }
+p { margin: 0.5rem 0; }
+.quiet, .path { color: var(--text-secondary); font-size: 0.9375rem; }
+.path code { overflow-wrap: anywhere; }
+code, pre, textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.875rem; }
+fieldset { margin: 0; padding: 0; border: 0; }
+.rows { margin: 0; padding: 0; list-style: none; }
+.choice { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.6rem 0; cursor: pointer; }
+.choice input { flex: none; width: 1.125rem; height: 1.125rem; margin: 0.2rem 0 0; accent-color: var(--brand-accent); }
+.choice strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.choice span span { color: var(--text-secondary); font-size: 0.9375rem; }
+.rows li + li { border-top: 1px solid var(--border-default); }
+label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+label.choice { font-weight: 400; margin: 0; }
+input[type="search"], textarea {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-control);
+  border-radius: 0.375rem;
+  background: var(--bg-page);
+  color: inherit;
+}
+input[type="search"] { font: inherit; }
+textarea { resize: vertical; }
+pre { margin: 0.5rem 0; padding: 0.75rem; overflow-x: auto; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 0.375rem; }
+button {
+  min-height: 2.5rem;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--border-control);
+  border-radius: 0.375rem;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+button.main { border-color: var(--brand-accent); background: var(--brand-accent); color: var(--brand-on-accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
+#bar {
+  position: fixed;
+  inset: auto 0 0 14rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 2rem;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-default);
+}
+#message { flex: 1; margin: 0; }
+#closed { padding: 2rem; font-size: 1.125rem; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 44rem) {
+  body { grid-template-columns: 9rem minmax(0, 1fr); }
+  nav { padding: 1rem 0.5rem; }
+  nav a, .name { padding-left: 0.5rem; padding-right: 0.5rem; }
+  nav button { padding: 0.4rem 0.5rem; }
+  main { padding: 1rem 1rem 9rem; }
+  #bar { left: 9rem; flex-wrap: wrap; padding: 0.5rem 1rem; }
+  #message { flex-basis: 100%; }
+}

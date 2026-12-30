@@ -611,7 +611,7 @@ def test_init_does_not_overwrite_a_replacement_changed_during_confirmation(
         "none",
     )
     assert code == 2
-    assert "changed while init was running" in err
+    assert "changed while guardline was running" in err
     assert (project / "pyproject.toml").read_text(
         encoding="utf-8"
     ) == "[project]\nname = 'edited'\n"
