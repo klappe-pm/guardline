@@ -38,7 +38,7 @@ The hook never searches for `guardline.toml` or `[tool.guardline]`. An agent tha
 { "type": "command", "command": "/path/to/venv/bin/guardline hook --config /etc/guardline/guardline.toml" }
 ```
 
-The `rule_files` entries of that file must stay inside its directory. The hook also denies a Write, Edit or MultiEdit to any file named `guardline.toml`, to a `pyproject.toml` that holds or receives a `[tool.guardline]` table, and to the file named by `--config` and the files named by `--rules`. A person can lift that with `--allow-config-edit`. This protects the hook only against the edit tools: a shell command that writes the file is not covered, which is why the hook does not read discovered files at all, and why the file you name should be outside the agent's reach. `guardline scan` and `guardline diff` still discover configuration, because a person runs them.
+The `rule_files` entries of that file must stay inside its directory. The hook also denies a Write, Edit or MultiEdit to any file named `guardline.toml`, to a `pyproject.toml` that holds or receives a `[tool.guardline]` table, and to the file named by `--config` and the files named by `--rules`. A person can lift that with `--allow-config-edit`. It denies the guardline commands that change settings too. Any other shell command that writes the file is not covered, which is why the hook does not read discovered files at all, and why the file you name should be outside the agent's reach. `guardline scan` and `guardline diff` still discover configuration, because a person runs them.
 
 ## Options
 

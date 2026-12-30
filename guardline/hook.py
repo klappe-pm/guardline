@@ -17,7 +17,13 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from guardline.engine import ATTRIBUTION_FAMILY, CONFIG_EDIT_RULE, TRUNCATED_RULE, Scanner
+from guardline.engine import (
+    ATTRIBUTION_FAMILY,
+    BODY_FILE_RULE,
+    CONFIG_EDIT_RULE,
+    TRUNCATED_RULE,
+    Scanner,
+)
 from guardline.model import ENGINE_FAMILY, Finding
 
 DENY_CODE = 2
@@ -62,8 +68,14 @@ def deny_reason(findings: list[Finding]) -> str:
         )
     if any(f.rule_id == CONFIG_EDIT_RULE for f in findings):
         reason += (
-            " A guardline configuration file is protected from edits by the agent; "
+            " Guardline's settings are protected from changes by the agent; "
             "a person can allow it by running the hook with --allow-config-edit."
+        )
+    if any(f.rule_id == BODY_FILE_RULE for f in findings):
+        reason += (
+            " A message file must be a regular file that exists before the call that "
+            "publishes it: write it in an earlier call and name it by a plain path, or "
+            "pass the text in the command."
         )
     return reason
 

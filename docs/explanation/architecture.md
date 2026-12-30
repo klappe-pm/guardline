@@ -6,7 +6,7 @@ This page explains how the modules fit together and why. It is for a contributor
 
 Every entry point ends in a `Scanner`. The path is the same regardless of where the text comes from:
 
-1. An entry point obtains text. `cli.py` reads files, standard input or a git diff (`initcmd.py` is not an entry point to the scanner: it only writes the configuration file that `config.py` reads); `hook.py` reads a JSON payload; library callers pass strings.
+1. An entry point obtains text. `cli.py` reads files, standard input, a git diff, the commit messages of a range (through `gitrange.py` and `cicheck.py`) or a GitHub event (through `github_event.py`) (`initcmd.py` is not an entry point to the scanner: it only writes the configuration file that `config.py` reads); `hook.py` reads a JSON payload; library callers pass strings.
 2. `config.py` finds the configuration, loads extra rule files through `rules.py`, applies disables and builds a `Scanner` over the resulting rules.
 3. `engine.py` decides how to judge the text. Plain text goes through the `text` scope rules. A shell command goes to `shell.py`, which returns simple commands, and the `args` and `word` scope rules are applied to each. A payload is split into its command and its authored text fields and each goes the matching way.
 4. Matches become `Finding` objects that carry a rule id and a position and nothing else.
@@ -27,6 +27,12 @@ Two small conventions keep rules expressive without code. An `env` command with 
 ## Attribution in Commands
 
 Attribution is about what gets published, not about every string in a command. A `grep` for a trailer is not a violation. So `engine.py` applies attribution rules only to the arguments of a publishing command (`is_authoring_command`) and to data heredoc bodies when such a command is present, while the other text rules run over the whole command because a secret anywhere on a command line is a leak.
+
+## Message Files and Optional Families
+
+Two modules sit beside the engine and the loader without changing the flow. `bodyfiles.py` answers one question for the engine: which files does this publishing command take its text from, and can each be read safely. It never runs anything, and what it cannot work out it reports as a problem, which the engine turns into a finding. The engine asks only when it knows the folder the command runs in, which is why the hook reads message files and a scan of bare command text does not.
+
+`optional.py` holds the rule families that ship switched off. They are ordinary rule files in a folder the built-in loader does not read, so `config.py` adds them only when a configuration or an option names them. The `private-names` family also turns each line of a private terms file into a rule at run time. Those rules are named by line number, so a term never reaches a finding, a rule list or an error.
 
 ## Why the Engine Owns Limits
 

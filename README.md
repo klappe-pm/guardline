@@ -49,6 +49,7 @@ Guardline is one detector library behind three entry points. The same rules run 
 ## Highlights
 
 - **53 built-in rules in three families.** Agent attribution (9), environment dumps (15) and token-shaped values (29).
+- **Two optional families, off by default.** `house` for a repository that bans long dashes and every co-author trailer, and `private-names` for home folder paths and your own private terms, which are read from a file outside the repository and never printed.
 - **One verdict, three entry points.** `guardline hook` for an agent runtime, the pre-commit hooks, and `guardline scan` and `guardline diff` for the command line and CI.
 - **Never prints a value.** Findings, deny reasons and logs carry rule ids and positions only, and tests prove it across the API, the hook and the command line.
 - **Reads shell the way a shell does.** A lexer decodes quoting and looks through pipes, substitutions, heredocs and wrappers such as `sudo`, `ssh`, `env` and `bash -c`.
@@ -92,6 +93,14 @@ Choose block or report mode and the rule families, write the configuration and p
 
 ```bash
 guardline init
+```
+
+Change the settings later on a page in your browser, or from the command line:
+
+```bash
+guardline ui
+guardline config set mode report
+guardline rules off token-hex-run-near-keyword
 ```
 
 Add it to Claude Code with the settings snippet in [Use with Claude Code](https://github.com/klappe-pm/guardline/blob/main/docs/how-to-guides/use-with-claude-code.md), or to a repository with the hook ids in [Use with Pre-Commit](https://github.com/klappe-pm/guardline/blob/main/docs/how-to-guides/use-with-pre-commit.md).
@@ -142,9 +151,15 @@ Configuration is optional. A `guardline.toml` or a `[tool.guardline]` table sets
 | `guardline hook` | Judges a tool call payload on standard input and answers with a JSON decision or an exit code. |
 | `guardline scan` | Scans files, directories or standard input, optionally as shell commands (`--shell`) or as a commit message (`--commit-msg`). |
 | `guardline diff` | Scans only the lines a git diff adds, in the work tree, the index (`--staged`) or against a revision (`--base`). |
+| `guardline ci` | Scans the added lines and each commit message of a CI run, and resolves the base commit itself. |
+| `guardline github-event` | Checks the text a GitHub event published: a pull request title and body, commit messages, comments and reviews. |
 | `guardline rules list` | Lists the active rules after configuration and disables. |
 | `guardline rules check` | Validates rule files and runs each rule's two examples. |
 | `guardline init` | Chooses a mode and rule families, writes the configuration and prints the setup snippets. |
+| `guardline ui` | Opens a page on your computer to change the settings and check a text or the project. |
+| `guardline macbolt` | Adds the settings page and the checks to MacBolt's commands. Shows the change unless `--apply` is given. |
+| `guardline config set`, `add`, `remove` and `unset` | Change one setting and keep the rest of the file. |
+| `guardline rules on`, `off` and `explain` | Turn a rule on or off in the configuration, and say what it catches. |
 | `guardline config show` | Prints the effective configuration and where each part came from. |
 
 `guardline scan` and `guardline diff` exit 0 when clean or in report mode, 1 when block mode finds something, and 2 for a usage, configuration or rule file error. The [CLI reference](https://github.com/klappe-pm/guardline/blob/main/docs/reference/cli.md) covers the full surface, and the [Python API reference](https://github.com/klappe-pm/guardline/blob/main/docs/reference/python-api.md) covers the library.

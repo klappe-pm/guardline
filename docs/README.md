@@ -10,9 +10,9 @@ Lessons that take you through a task from start to finish. [Getting Started](tut
 
 Recipes for a specific goal, for someone who already knows the basics.
 
-- Set up: [Install](how-to-guides/install.md), [Use with Claude Code](how-to-guides/use-with-claude-code.md), [Use with Pre-Commit](how-to-guides/use-with-pre-commit.md), [Choose Block or Report Mode](how-to-guides/choose-block-or-report-mode.md).
-- Operate: [Scan in CI](how-to-guides/scan-in-ci.md), [Troubleshooting](how-to-guides/troubleshooting.md).
-- Customize: [Disable a Rule](how-to-guides/disable-a-rule.md), [Add a Custom Rule](how-to-guides/add-a-custom-rule.md), [Quote Third-Party Attribution](how-to-guides/quote-third-party-attribution.md).
+- Set up: [Install](how-to-guides/install.md), [Use with Claude Code](how-to-guides/use-with-claude-code.md), [Use with Pre-Commit](how-to-guides/use-with-pre-commit.md), [Use with MacBolt](how-to-guides/use-with-macbolt.md), [Choose Block or Report Mode](how-to-guides/choose-block-or-report-mode.md).
+- Operate: [Scan in CI](how-to-guides/scan-in-ci.md), [Check GitHub Events](how-to-guides/check-github-events.md), [Troubleshooting](how-to-guides/troubleshooting.md).
+- Customize: [Change Settings on a Page](how-to-guides/change-settings-on-a-page.md), [Disable a Rule](how-to-guides/disable-a-rule.md), [Add a Custom Rule](how-to-guides/add-a-custom-rule.md), [Quote Third-Party Attribution](how-to-guides/quote-third-party-attribution.md), [Use the House Rules](how-to-guides/use-the-house-rules.md), [Check for Private Names](how-to-guides/check-for-private-names.md).
 - Contribute: [Add a Rule](how-to-guides/add-a-rule.md), [Run the Tests](how-to-guides/run-the-tests.md), [Cut a Release](how-to-guides/cut-a-release.md).
 
 Index: [How-To Guides](how-to-guides/README.md).

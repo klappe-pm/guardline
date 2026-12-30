@@ -10,6 +10,7 @@ One JSON object on standard input. Empty input is not allowed: in block mode it 
 | --- | --- |
 | `hook_event_name` | copied into the decision as `hookEventName`; default `PreToolUse` |
 | `tool_name` | only `TodoWrite` is special: it is local bookkeeping and is never judged |
+| `cwd` | the folder the tool call runs in. A relative message file path is read from here. When it is missing or not a string, the hook's own current folder is used |
 | `tool_input` | a mapping (or a list); everything judged comes from here. When the payload names a `tool_name`, a missing `tool_input` or one that is a bare string, number or boolean is a deny in block mode, because the call would otherwise pass unjudged. A payload that names no tool has nothing to judge |
 
 ## What Is Judged
@@ -21,6 +22,22 @@ From `tool_input`:
 - each `edits` entry's `new_string`.
 
 Findings are labelled with their field, for example `tool_input.content` or `tool_input.edits[1].new_string`.
+
+## Message Files
+
+A publishing command can name a file that holds the text it publishes. The hook reads that file and judges its text with every active family, so a credit line or a credential in the file is a finding like one typed into the command. The finding's source is the file's path and its line and column are positions in the file.
+
+| command | arguments read as a message file |
+| --- | --- |
+| `git commit`, `tag`, `notes`, `merge`, `commit-tree` | `-F FILE`, `-FFILE`, a short option group that ends in `F` such as `-aF FILE`, `--file FILE`, `--file=FILE` |
+| `gh pr`, `issue`, `release` verbs that write | `--body-file FILE`, `--body-file=FILE`, `--notes-file FILE`, `--notes-file=FILE`, `-F FILE`, `-FFILE` |
+| `gh api` | `--input FILE` (a JSON request body: its text is judged, and so is each string in it, decoded), and `-F KEY=@FILE` or `--field KEY=@FILE` (attribution rules apply when the key is a message key such as `body`) |
+
+A relative path is read from the payload's `cwd`. A `cd` or `pushd` earlier in the same command, and each `-C` of `git`, moves the folder; because a subshell can end that move, the file is then looked for in the moved folder and in `cwd`, and every copy found is judged.
+
+The hook reads a message file only when it is a regular file of at most 1 MiB, opened without blocking. A file it cannot read safely is not skipped: the call is denied with a `guardline-body-file-unread` finding that names the path and the reason, never the content. That covers a file that does not exist, a folder, a FIFO or a device, a path under `/dev` or `/proc`, a symbolic link as the last part of the path (links in the folders above it are followed, as the system follows them), a file over the limit, a path or a folder written with a variable, a substitution or a wildcard, a file the same command also writes (by a redirect or with a program such as `tee` or `cp`), and more than 8 message files in one command. The deny reason then tells the author to write the file in an earlier call and name it by a plain path, or to pass the text in the command.
+
+Standard input (`-F -`, `--body-file -`, `--input -`, `KEY=@-`) cannot be read by the hook. It is allowed when the command line itself shows the text, in a here-string, a heredoc or a piped `echo` or `printf`, because that text is already judged. Standard input fed any other way, such as `cat FILE | git commit -F -` or a `<` redirect, is denied with the same finding.
 
 ## Output
 
@@ -62,5 +79,7 @@ The hook never exits 1. Claude Code treats exit 1 as a non-blocking error and ru
 | input over the size limit | deny with a `guardline-input-too-large` finding | print and allow |
 | payload longer than four times `max_text_chars`, checked before the empty check so a payload of whitespace is named as too long | deny before parsing, naming the limit | print and allow |
 | a command too complex to split | deny with a `guardline-command-too-complex` finding | print and allow |
+| a message file that cannot be read safely | deny with a `guardline-body-file-unread` finding that names the path | print and allow |
+| the `private-names` family is on, requires a private terms file, and none can be read | deny, as a configuration error | print and allow |
 
 The deny messages never contain matched text or exception messages, which could carry the input.

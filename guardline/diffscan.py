@@ -75,16 +75,21 @@ def git_diff(
     *,
     staged: bool = False,
     base: str | None = None,
+    head: str | None = None,
     paths: Sequence[str] = (),
 ) -> str:
     """Run ``git diff`` and return its output.
 
+    With ``head``, the diff runs from ``base`` to that revision and not to the work tree.
+
     Raises:
-        GuardlineError: git is missing, the directory is not a repository, or the
-            base looks like an option.
+        GuardlineError: git is missing, the directory is not a repository, the base or
+            the head looks like an option, or a head is given without a base.
     """
     if base is not None and base.startswith("-"):
         raise GuardlineError("the base revision must not start with a dash")
+    if head is not None and (base is None or head.startswith("-")):
+        raise GuardlineError("the head revision needs a base and must not start with a dash")
     command = ["git", "-C", str(repo), "-c", "core.quotepath=off", "diff", "--no-color"]
     command += ["--no-ext-diff", "--no-textconv", "--no-relative", "--unified=0", "--text"]
     command += ["--src-prefix=a/", "--dst-prefix=b/"]
@@ -92,6 +97,8 @@ def git_diff(
         command.append("--cached")
     if base is not None:
         command.append(base)
+    if head is not None:
+        command.append(head)
     command.append("--")
     command.extend(paths)
     try:

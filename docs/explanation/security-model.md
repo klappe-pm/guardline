@@ -21,6 +21,7 @@ In scope:
 - **The guarded agent editing its own guard.** The hook never discovers configuration, and it denies edits to Guardline configuration files made with the edit tools (see below).
 - **Hostile input to the detector.** The text being scanned may be crafted to make the scanner slow or to crash it. Guardline bounds input size and work, uses linear patterns, audits rule file patterns, and fails closed in the hook.
 - **Hostile paths and files named on the command line.** The hook's `--config` and `--rules` paths, and the rule files a configuration names, are read only if they are regular files of at most 1 MiB, opened without blocking, so a FIFO that never produces data cannot hang the hook past its timeout. Bytes that are not UTF-8 and deeply nested TOML become a configuration or rule file error, which the hook turns into a deny.
+- **Hostile message files.** A message file that a publishing command names is read by the hook only if it is a regular file of at most 1 MiB, opened without blocking, and never when the last part of its path is a symbolic link or the path is under `/dev` or `/proc`. A file that fails any of those checks denies the call; it is never skipped.
 - **Leaking through the guard.** Findings, deny reasons, exception reports and logs carry rule ids and positions, never matched text, and never the key names of a rule file or of a tool input.
 
 Out of scope:
@@ -29,19 +30,29 @@ Out of scope:
 - **Containment.** Guardline judges a tool call before it runs. It does not confine the tool, limit what the process can read, or inspect what a program does once it runs. Use an operating system sandbox, scoped credentials and network policy for that.
 - **Secrets that do not look like secrets.** A password in prose, an internal hostname, a credential with no recognisable prefix or label, or a value that has been encoded, split or encrypted.
 - **Reading secrets.** Reading a `.env` file or a credentials file is not an environment dump and is not detected.
-- **Policy outside the three families.** Anything not covered by a rule is allowed.
+- **Policy outside the active families.** Anything not covered by a rule is allowed. The optional `house` and `private-names` families judge nothing until a project switches them on.
 
 ## Trust Assumptions
 
 - **The rule files are trusted code.** A rule is a regular expression run against untrusted text. The loader audits every pattern and `unless` expression and rejects nested quantifiers, optional repeats inside wide repeats, alternation inside wide repeats, alternation with overlapping branches inside any repeat that can repeat (`(?:aa|a){0,16}`), more than 3 unbounded repeats, adjacent wide repeats whose characters overlap, and backreferences. The audit reads the pattern with the rule's own flags, so case folding cannot hide an overlap (`a*A*`), and it tells non ASCII characters apart by class (digit, space, word, other), so `.*é*` and `\d*[٠-٩]*` are caught. It walks atomic groups, keeps the overlap across an optional item (`\w*-?\w*`), across a group (`(a*)a*`, `\w+(-?)\w+`), across an alternation (`a*(?:x|a*)`) and across one character or one fixed repeat that the first repeat can also match (`a*aa*`, `a*a{2}a*`, `\w+_\w+`), counts any bound over 1024 as unbounded, and rejects a variable length repeat inside a repeat that can repeat, such as `(?:a{1,2}){0,16}`, unless what follows it cannot start with one of its own characters. It cannot prove an arbitrary expression is linear, so only load rule files you trust, and run `guardline rules check` on them.
 - **The hook trusts only its command line.** `guardline hook` reads configuration only from an explicit `--config PATH`, and `rule_files` in that file must stay inside the file's directory. Put that file where the agent cannot write. The hook's command and the runtime settings that name it are trusted too: whoever can edit them can remove the hook.
-- **`scan` and `diff` trust the tree they scan.** They discover `guardline.toml` or `[tool.guardline]` by walking up from the current directory, because a person runs them. A pull request that adds a configuration file can switch checks off for a scan run on its own checkout. In CI use `--config` with a file from the base branch, or `--no-config` with explicit flags.
+- **`scan`, `diff`, `ci` and `github-event` trust the tree they scan.** They discover `guardline.toml` or `[tool.guardline]` by walking up from the current directory, because a person runs them. A pull request that adds a configuration file can switch checks off for a scan run on its own checkout. In CI use `--config` with a file from the base branch, or `--no-config` with explicit flags. The two reusable workflows pass `--no-config`.
 - **The runtime delivers the payload.** The hook judges the payload it is given. If a runtime does not send a tool call through the hook, the call is not judged.
-- **Guardline never executes the input.** The shell lexer reads a command; it never runs it and never expands a variable. It runs `git` only in `guardline diff`, with an argument list, no shell and no remote, with external diff programs and `textconv` filters switched off so that no configured filter can change the text being judged, with `--no-relative` so that `diff.relative` cannot hide files outside the current directory, and with `--src-prefix=a/ --dst-prefix=b/` so that `diff.mnemonicPrefix` cannot change the paths it reports, and decodes the output with invalid bytes replaced.
+- **Guardline never executes the input.** The shell lexer reads a command; it never runs it and never expands a variable. It runs `git` only in `guardline diff`, `guardline ci` and `guardline github-event`, with an argument list, no shell and no remote, with external diff programs and `textconv` filters switched off so that no configured filter can change the text being judged, with `--no-relative` so that `diff.relative` cannot hide files outside the current directory, and with `--src-prefix=a/ --dst-prefix=b/` so that `diff.mnemonicPrefix` cannot change the paths it reports, and decodes the output with invalid bytes replaced.
 
 ## Protecting the Configuration
 
-The hook ignores any configuration file it discovers, so an agent that writes `guardline.toml` or a `[tool.guardline]` table with `mode = "report"` or a long `disable` list changes nothing for the hook. As a second layer it denies a Write, Edit or MultiEdit (and NotebookEdit) whose target is any file named `guardline.toml`, a `pyproject.toml` whose new text or existing content mentions `tool.guardline`, the hook's own `--config` file or one of its `--rules` files, or a rule file that the `--config` file names in `rule_files`. The finding is `guardline-config-edit` and a person lifts it with `--allow-config-edit`. A shell command that writes such a file is not covered by this second layer, which is why the hook does not read discovered files at all.
+The hook ignores any configuration file it discovers, so an agent that writes `guardline.toml` or a `[tool.guardline]` table with `mode = "report"` or a long `disable` list changes nothing for the hook. As a second layer it denies a Write, Edit or MultiEdit (and NotebookEdit) whose target is any file named `guardline.toml`, a `pyproject.toml` whose new text or existing content mentions `tool.guardline`, the hook's own `--config` file or one of its `--rules` files, or a rule file that the `--config` file names in `rule_files`. The finding is `guardline-config-edit` and a person lifts it with `--allow-config-edit`. It also denies a shell command that is guardline itself changing its settings: `guardline config set`, `add`, `remove` and `unset`, `guardline rules on` and `off`, `guardline init` and `guardline ui`, also through `uvx`, `uv run`, `pipx run` and `python -m`. Any other shell command that writes such a file, a script that calls guardline and an alias of it are not covered by this second layer, which is why the hook does not read discovered files at all.
+
+## The Local Page
+
+`guardline ui` runs a web server that can change the settings, so it decides who may use it.
+
+- It listens on 127.0.0.1 only and refuses a caller, a `Host` header or a write that is not from its own page, with the vendored Request Guards. A web page you visit cannot reach it, not even by pointing its own name at your computer.
+- The address it prints holds a random key that works once. The browser swaps it for a session cookie that scripts cannot read, so the key left in the history opens nothing. Another program of the same user that reads the terminal first could use the key, and could edit the file directly too.
+- The page loads its own four files and nothing else, and a content policy refuses inline scripts and other addresses.
+- A text you check is judged in memory. It is not written, logged or sent, and the answer names the rule and the position only.
+- It stops after 30 minutes without use.
 
 ## What Init Writes
 
@@ -74,6 +85,14 @@ What this does not prove: the budget in the tests is generous so that it does no
 
 Attribution rules run on prose that gets published, not on every string in a command. For a shell command they judge the text of a publishing command only: `git commit`, `tag`, `notes`, `merge`, `commit-tree`, `revert` and `cherry-pick` (also as `git-commit` and the like), `gh pr`, `issue`, `release` and `gist` verbs that write, a `gh api` call with a body flag or a non-GET method, and `glab mr`, `issue` and `release`. The text is the decoded arguments, the value after `=` in an argument (so `--message=...` and `--body=...` count), text fed to the command by a here-string or by a piped `echo` or `printf` (escapes decoded), `echo` and `printf` output inside a substitution, and heredoc bodies. Token rules, by contrast, run over the whole command text and over the decoded words, because a credential anywhere on a command line is a leak.
 
+## Message Files
+
+A publishing command can take its text from a file: `git commit -F message.txt`, `gh pr create --body-file body.md`, `gh api --input body.json`. Until this was closed, Guardline judged only the command line, so a credit line in the file passed. The hook now reads each such file and judges its text with every active family, and reports findings at the file's own path, line and column. The arguments it reads are listed in the [hook protocol](../reference/hook-protocol.md#message-files).
+
+Reading a file the author named is a risk of its own, so the read is narrow and it fails closed. The path is exactly what the working folder and the argument say: nothing is expanded, and a path or folder written with a variable, a substitution or a wildcard is not guessed at. A file that is missing, not a regular file, a symbolic link, too large, or written by the same command denies the call with `guardline-body-file-unread`, and the reason names the path and never the content. Standard input is allowed only when the command line itself shows the text.
+
+What this does not close is listed under Attribution below: the file can change between the hook's read and the command's, some commands that publish a file are not listed, and bare command text has no folder to read from.
+
 ## Known Open Gaps
 
 These are cases a person would call a violation and Guardline does not flag. Each is pinned by a test, so this list and the behavior cannot drift apart. If you need one closed, it needs a control that Guardline is not, such as a sandbox or a review step.
@@ -96,7 +115,10 @@ These are cases a person would call a violation and Guardline does not flag. Eac
 - **Names that are also names.** A bare first name such as Jules is not in the list; only "Google Jules" and "Jules agent", "Jules bot" and "Jules AI" are. A person with that name is never a finding, and an agent that signs only "Jules" is not caught.
 - **Publishing paths that are not listed.** `gh repo edit --description ...`, `gh label create --description ...`, `curl -X POST ... -d '...'` and every other tool that publishes text are not publishing commands to guardline. Only the list above is.
 - **Git aliases and option forms.** `git -c alias.ci=commit ci -m ...` and `git --config-env a=B commit -m ...` hide the subcommand, so the command is not recognised as a commit.
-- **Text that is not in the call.** `git commit -F message.txt` and `gh pr create --body-file body.md` publish text from a file, and Guardline does not open the file. A message held in a shell variable (`M='...'; git commit -m "$M"`) is not decoded either. Scan the file with `guardline scan` or the commit message hook.
+- **Text held in a variable.** A message held in a shell variable (`M='...'; git commit -m "$M"`) is not decoded. A message file is read; see Message Files above.
+- **A message file that changes after it is judged.** The hook reads the file before the command runs. A file the same command writes is refused, but another process, or a program the hook does not know as a writer, can still change it in between.
+- **Message files of commands that are not listed.** `gh gist create notes.md` publishes the file itself, `git commit --template message.txt` starts from a file, and `curl -d @body.json` posts one. None is read. A `gh api` field written as one word with its option (`--field=body=...`, `-Fbody=...`) is not recognised as publishing, so its inline text is not judged for attribution; a file it names with `@` is still read.
+- **Bare command text has no folder.** `guardline scan --shell` and `scan_command` without `cwd` judge the command line only and open no message file, because nothing says where a relative path points.
 - **Text written by a shell redirect.** `echo '...' >> notes.md` writes authored text, but it is not a publishing command. A file write tool is judged; a redirect is not.
 - **Edits judged alone.** An edit is judged by its replacement text, not in the file it lands in, so attribution completed around existing text is not seen.
 - **Fields it does not treat as text.** Attribution is judged in the authored text keys (`content`, `new_string`, `new_source`, `body`, `commit_message`, `message`, `title`, `description`, `text`) at any depth and in shell commands. A dictionary key of a tool input is judged for tokens like any other string, never for attribution. A tool that carries authored text under another key is judged for tokens only.
@@ -118,7 +140,7 @@ These are cases a person would call a violation and Guardline does not flag. Eac
 - **The lexer is not a shell.** Unusual syntax (some zsh and fish forms, aliases, options that change parsing) can be read differently from the way your shell reads it. On unbalanced quotes a lenient split is used, which can both miss and over-report.
 - **Staged symbolic links are not handed to the pre-commit hook.** pre-commit tags a link `symlink` and not `file`, so the file hook skips it. `guardline diff --staged` reads the link's target text as an added line and covers it.
 - **Nothing inside `.git` is scanned.** It is the one directory a scan never enters. Use `guardline diff` for history you are about to publish.
-- **The hook cannot stop its own removal**, and does not cover a shell command that writes a configuration file; it ignores discovered configuration instead.
+- **The hook cannot stop its own removal**, and does not cover a shell command that writes a configuration file, other than guardline's own commands; it ignores discovered configuration instead.
 
 ## Reporting
 

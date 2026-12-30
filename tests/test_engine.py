@@ -319,6 +319,89 @@ def test_a_copy_key_outside_a_known_attribute_keeps_the_finding(name: str) -> No
     assert GENERIC in rule_ids(scan_text(f'<Heading {name}="pages.contact.form.rate" />'))
 
 
+PIECE_FIELD = '"' + KEY.lower() + '"'
+CONTENT_FILE = "content/_root.json"
+PIECE_KEYS = [
+    "benefits.win.how.1.title",
+    "roles.team-lead.title",
+    "states.head.california",
+    "questions.8.question",
+    "hero.title-em",
+]
+
+
+def _piece(value: str, name: str = PIECE_FIELD) -> str:
+    """One piece of a content file as the export writes it, with the key field set."""
+    return (
+        '{\n  "pieces": [\n    {\n      '
+        + f'{name}: "{value}",\n      "text": "Hi"\n    }}\n  ]\n}}\n'
+    )
+
+
+@pytest.mark.parametrize("value", PIECE_KEYS)
+@pytest.mark.parametrize(
+    "source", [CONTENT_FILE, "content/app.deals.json", "site/content/index.json"]
+)
+def test_a_piece_key_in_a_content_file_is_quiet(value: str, source: str) -> None:
+    assert GENERIC not in rule_ids(Scanner().scan_text(_piece(value), source))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        LONG_VALUE,
+        "sk_" + "live_" + "abcdefghijklmnop",
+        "a1b2c3d4" + "e5f6a7b8" + "c9d0e1f2",
+        "Benefits.Win.How.Title",
+        "benefits.win.how/1.title",
+        "benefits.win.how.1.title" + "==",
+        "benefits.w1n.how.1.title",
+        "benefitswinhowtitle" + "abcdef",
+    ],
+)
+def test_a_token_shaped_value_in_a_content_key_is_caught(value: str) -> None:
+    assert GENERIC in rule_ids(Scanner().scan_text(_piece(value), CONTENT_FILE))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "<text>",
+        "_root.json",
+        "frontend/_root.json",
+        "contents/_root.json",
+        "content/pages/_root.json",
+        "content/_root.json.txt",
+        "content/notes.md",
+    ],
+)
+def test_a_piece_key_outside_a_content_file_is_caught(source: str) -> None:
+    assert GENERIC in rule_ids(Scanner().scan_text(_piece(PIECE_KEYS[0]), source))
+    assert GENERIC in rule_ids(scan_text(_piece(PIECE_KEYS[0])))
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        '"api_' + KEY.lower() + '"',
+        '"' + KEY.upper() + '"',
+        '"' + KEY + '"',
+        '"site' + KEY.lower() + '"',
+        KEY.lower(),
+    ],
+)
+def test_another_name_in_a_content_file_is_caught(name: str) -> None:
+    assert GENERIC in rule_ids(Scanner().scan_text(_piece(PIECE_KEYS[0], name), CONTENT_FILE))
+
+
+def test_a_piece_key_in_a_written_content_file_is_caught_by_the_hook() -> None:
+    payload = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": CONTENT_FILE, "content": _piece(PIECE_KEYS[0])},
+    }
+    assert GENERIC in rule_ids(scan_payload(payload))
+
+
 TOKEN_NAME = TOKENS.lower().removesuffix("s")
 CSS_VARIABLE = "--ds-font-body-family"
 

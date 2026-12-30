@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guardline Settings</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<nav aria-label="Settings">
+  <p class="name">Guardline <span id="version"></span></p>
+  <a href="#mode">Mode</a>
+  <a href="#families">Rule Families</a>
+  <a href="#rules">Rules</a>
+  <a href="#skipped">Skipped Files</a>
+  <a href="#try">Try It</a>
+  <a href="#check">Check Project</a>
+  <a href="#setup">Set Up</a>
+  <button type="button" id="stop">Stop Guardline</button>
+</nav>
+<main hidden>
+  <h1>Guardline Settings</h1>
+  <p class="path"><span id="file-state"></span> <code id="path"></code></p>
+
+  <section id="mode">
+    <h2>Mode</h2>
+    <fieldset id="modes"><legend class="unseen">Mode</legend></fieldset>
+  </section>
+
+  <section id="families">
+    <h2>Rule Families</h2>
+    <ul id="family-list" class="rows"></ul>
+  </section>
+
+  <section id="rules">
+    <h2>Rules</h2>
+    <label for="find">Find A Rule</label>
+    <input type="search" id="find" autocomplete="off">
+    <p id="rule-count" class="quiet" role="status"></p>
+    <ul id="rule-list" class="rows"></ul>
+  </section>
+
+  <section id="skipped">
+    <h2>Skipped Files</h2>
+    <label for="exclude">File Patterns, One On Each Line</label>
+    <textarea id="exclude" rows="4" spellcheck="false" aria-describedby="exclude-help"></textarea>
+    <p id="exclude-help" class="quiet">Files that match are not scanned. For example <code>*.lock</code> or <code>tests/fixtures/*</code>.</p>
+  </section>
+
+  <section id="try">
+    <h2>Try It</h2>
+    <label for="sample">Text Or Command To Check</label>
+    <textarea id="sample" rows="5" spellcheck="false" aria-describedby="sample-help"></textarea>
+    <p id="sample-help" class="quiet">The text is checked against the saved settings on this computer. It is not stored or sent anywhere.</p>
+    <p class="actions">
+      <button type="button" id="try-text">Check As Text</button>
+      <button type="button" id="try-command">Check As Command</button>
+    </p>
+    <div id="try-result" role="status"></div>
+  </section>
+
+  <section id="check">
+    <h2>Check Project</h2>
+    <p class="actions"><button type="button" id="check-project">Check Project</button></p>
+    <div id="check-result" role="status"></div>
+  </section>
+
+  <section id="setup">
+    <h2>Set Up</h2>
+    <h3>Claude Code</h3>
+    <p>Add this to the file <code>.claude/settings.json</code> in the project. It runs Guardline before each tool call.</p>
+    <p id="command-missing" class="quiet" hidden>The guardline command was not found on this computer's path. Replace the name in the text with its full path.</p>
+    <pre id="claude-code" tabindex="0"></pre>
+    <p class="actions"><button type="button" data-copy="claude-code">Copy Claude Code Text</button></p>
+    <h3>Pre-Commit</h3>
+    <p>Add this to <code>.pre-commit-config.yaml</code>. It runs Guardline before each commit.</p>
+    <pre id="pre-commit" tabindex="0"></pre>
+    <p class="actions"><button type="button" data-copy="pre-commit">Copy Pre-Commit Text</button></p>
+  </section>
+</main>
+<div id="bar" hidden>
+  <p id="message" role="status"></p>
+  <button type="button" id="undo" disabled>Undo Changes</button>
+  <button type="button" id="save" class="main" disabled>Save Settings</button>
+</div>
+<p id="closed" role="alert" hidden></p>
+<noscript><p>This page needs JavaScript. The same settings can be changed with <code>guardline config</code>.</p></noscript>
+</body>
+</html>

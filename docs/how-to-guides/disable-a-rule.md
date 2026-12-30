@@ -10,6 +10,15 @@ guardline scan --disable token-hex-run-near-keyword /path/to/file.txt
 
 The option is repeatable.
 
+## For a Project
+
+```bash
+guardline rules explain token-hex-run-near-keyword
+guardline rules off token-hex-run-near-keyword
+```
+
+The first command says what the rule catches. The second writes it to the project's configuration file and shows the change; `guardline rules on` turns it on again. The next two sections show the same setting written by hand. To do it on a page instead, see [change settings on a page](change-settings-on-a-page.md).
+
 ## For a Project with `guardline.toml`
 
 Create `guardline.toml` at the repository root:

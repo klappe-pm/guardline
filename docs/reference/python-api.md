@@ -12,7 +12,7 @@ The package exports `Scanner`, `scan_text`, `scan_command`, `scan_payload`, `Fin
 
 ### Scan Command
 
-`scan_command(command, **options) -> list[Finding]` scans a shell command string with the built-in rules.
+`scan_command(command, **options) -> list[Finding]` scans a shell command string with the built-in rules. It has no folder to read from, so it reads no message file; use `Scanner.scan_command` with `cwd` for that.
 
 ### Scan Payload
 
@@ -20,7 +20,7 @@ The package exports `Scanner`, `scan_text`, `scan_command`, `scan_payload`, `Fin
 
 ### Scanner
 
-`Scanner(rules=None, *, allow_fenced_attribution=False, max_text_chars=1048576, max_command_chars=65536, families=None, allow_config_edit=False, protected_paths=())` applies a set of rules.
+`Scanner(rules=None, *, allow_fenced_attribution=False, max_text_chars=1048576, max_command_chars=65536, families=None, allow_config_edit=False, protected_paths=(), read_body_files=True, private_names_allow=())` applies a set of rules.
 
 - `rules`: a sequence of `Rule`. Default: the built-in rules.
 - `allow_fenced_attribution`: drop attribution findings inside a closed fenced code block.
@@ -28,13 +28,15 @@ The package exports `Scanner`, `scan_text`, `scan_command`, `scan_payload`, `Fin
 - `families`: run only rules of these families.
 - `allow_config_edit`: when False, `scan_payload` reports a Write, Edit or MultiEdit to a Guardline configuration file.
 - `protected_paths`: extra files `scan_payload` protects the same way, such as the hook's own `--config` and rule files.
+- `read_body_files`: when True, a message file that a publishing command names is read and judged wherever the folder the command runs in is known: in `scan_payload`, and in `scan_command` when `cwd` is given. See [hook protocol](hook-protocol.md#message-files).
+- `private_names_allow`: glob patterns of file paths where rules of the `private-names` family do not report.
 
 Attributes: `rules` (the active rules), `max_text_chars`, `max_command_chars` and `allow_fenced_attribution`.
 
 Methods:
 
 - `scan_text(text, source="<text>", *, include_attribution=True) -> list[Finding]`: text rules only; NUL characters are removed first.
-- `scan_command(command, source="<command>") -> list[Finding]`: command rules per simple command, non-attribution text rules over the whole command, attribution rules over the text a publishing command carries.
+- `scan_command(command, source="<command>", *, cwd=None) -> list[Finding]`: command rules per simple command, non-attribution text rules over the whole command, attribution rules over the text a publishing command carries. With `cwd`, the message files the command names are read from that folder and judged; without it none is read.
 - `scan_payload(payload) -> list[Finding]`: see [hook protocol](hook-protocol.md).
 - `oversize_finding(source) -> Finding`: the finding that stands for an input too large to scan.
 - `skipped_finding(source) -> Finding`: the finding that stands for a file a directory scan did not read.
@@ -70,7 +72,23 @@ A frozen dataclass with the fields described in [rule file format](rule-file-for
 - `fenced_ranges(text) -> list[tuple[int, int]]`: character ranges inside closed fenced code blocks.
 - `strip_value_options(args, value_options) -> list[str]`: drops the word after each value taking option.
 - `is_authoring_command(command) -> bool`: True for a command that publishes a message.
-- `DEFAULT_MAX_TEXT_CHARS`, `DEFAULT_MAX_COMMAND_CHARS`, `MAX_FINDINGS`, `TOO_LARGE_RULE`, `TRUNCATED_RULE`, `TOO_COMPLEX_RULE`, `CONFIG_EDIT_RULE`, `FILE_SKIPPED_RULE`: the limits and engine rule ids.
+- `DEFAULT_MAX_TEXT_CHARS`, `DEFAULT_MAX_COMMAND_CHARS`, `MAX_FINDINGS`, `TOO_LARGE_RULE`, `TRUNCATED_RULE`, `TOO_COMPLEX_RULE`, `CONFIG_EDIT_RULE`, `FILE_SKIPPED_RULE`, `BODY_FILE_RULE`: the limits and engine rule ids.
+
+## Bodyfiles Module
+
+- `find_body_files(commands, cwd, is_authoring) -> list[BodyFile]`: the message files the publishing commands of one parsed command name. A `BodyFile` has `argument`, `kind` (`text` or `json`), `attribution`, `command`, `paths` (the absolute paths the argument can mean) and `problem` (why it cannot be read, or None).
+- `read_body_file(path, limit=1048576) -> str`: the text of a regular file of at most `limit` bytes; raises `FileRefused` for anything else, with a reason and no content.
+- `path_label(path) -> str`: a path made safe to print.
+- `MAX_BODY_FILES`, `MAX_BODY_FILE_BYTES`: the limits.
+
+## Optional Module
+
+- `OPTIONAL_FAMILIES`: the names of the optional families, `house` and `private-names`.
+- `optional_rules(family) -> tuple[Rule, ...]`: the packaged rules of one optional family; raises `ConfigError` for an unknown name.
+- `load_private_terms(path) -> tuple[Rule, ...]`: read a private terms file into rules named `private-names-term-N`; raises `ConfigError`, naming the file and the line and never the term.
+- `terms_file(configured, environ=None) -> Path | None`: the private terms file to read, from `GUARDLINE_PRIVATE_TERMS_FILE` or else the configuration.
+- `refuse_terms_file_in_repository(path, starts)`: raises `ConfigError` when the file lies inside the repository being checked.
+- `TERMS_FILE_VARIABLE`, `MAX_TERMS`, `MAX_TERM_CHARS`: the variable name and the limits.
 
 ## Shell Module
 
@@ -86,7 +104,8 @@ A frozen dataclass with the fields described in [rule file format](rule-file-for
 
 - `Config`: a frozen dataclass of the resolved keys.
 - `load_config_file(path)`, `discover_config(start)`, `config_from_table(table, origin)`: read configuration; raise `ConfigError`.
-- `build_ruleset(config, extra_rule_files=(), extra_disable=())` and `build_scanner(config, *, extra_rule_files=(), extra_disable=(), families=None, allow_fenced_attribution=False, allow_config_edit=False, protected_paths=())`: assemble the active rules and a `Scanner`.
+- `build_ruleset(config, extra_rule_files=(), extra_disable=(), optional_families=(), environ=None)` and `build_scanner(config, *, extra_rule_files=(), extra_disable=(), families=None, allow_fenced_attribution=False, allow_config_edit=False, protected_paths=(), optional_families=(), environ=None)`: assemble the active rules and a `Scanner`. `optional_families` adds to the configured ones, and `environ` stands in for the process environment when the private terms file is looked up.
+- `enabled_optional_families(config, extra=())` and `private_term_rules(config, environ=None)`: the optional families switched on, and the rules read from the private terms file.
 
 ## Initcmd Module
 
@@ -101,6 +120,18 @@ The code behind `guardline init`. It reads and writes the files you name and pri
 - `guardline_executable() -> (str, bool)` and `hook_command(config_path) -> (str, bool)`: the command path and the hook command line; the boolean says whether an absolute path was found.
 - `claude_code_snippet(command) -> str` and `pre_commit_snippet(mode) -> str`: the snippets.
 - `run_init(args, out, cwd=None) -> int`: run the command.
+
+## Settings Module
+
+The code behind `guardline config set`, `guardline rules on` and `off`, and the local page.
+
+- `load_settings(start, explicit=None) -> Settings`: read the file that applies in a folder, or the one named. `Settings` has `path`, `text`, `table`, `revision` and `config()`.
+- `plan_change(settings, changes) -> Plan`: the new file text for a mapping of keys to values; `None` or an empty list removes a key. Raises `ConfigError` when guardline would refuse the result. Write it with `write_plan` of the initcmd module.
+- `add_items(settings, key, items)`, `remove_items(settings, key, items)` and `switch_rules(settings, ids, *, on)`: plans for the common changes.
+
+## UI Module
+
+- `run_ui(out, folder, config=None, *, port=0, browser=True) -> int`: run the local page until it stops.
 
 ## Hook Module
 

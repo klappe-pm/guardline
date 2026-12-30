@@ -1,0 +1,35 @@
+{
+  "about": "Files copied unchanged from small MIT licensed components. Never edit a copy: take a new release and update its entry. tests/test_vendored.py checks every hash.",
+  "components": [
+    {
+      "name": "safe-files",
+      "version": "0.2.1",
+      "license": "MIT",
+      "copyright": "The same holder and the same MIT terms as LICENSE",
+      "used": "guardline calls only read_regular, from guardline/fileio.py. The rest of the file is kept so the copy stays byte for byte as released.",
+      "limits": "The copy's docstring points to the component's README for what it does not protect. For read_regular as guardline calls it: links in the folders above the file are always followed, and only a link in the last name is refused when follow is False, the same as guardline's own read before.",
+      "files": [
+        {
+          "from": "src/python/safe_files.py",
+          "to": "guardline/_safe_files.py",
+          "sha256": "d6b06720c5b688ad32f40e902e77b820f51b37251ac5bd8fcca31889fd0e185a"
+        }
+      ]
+    },
+    {
+      "name": "request-guards",
+      "version": "0.1.0",
+      "license": "MIT",
+      "copyright": "The same holder and the same MIT terms as LICENSE",
+      "used": "guardline calls check_request, read_json and security_headers, from guardline/ui.py. The rest of the file is kept so the copy stays byte for byte as released.",
+      "limits": "The checks cover the caller, the Host header, the origin of a write and the size of a body. The session key and the content policy are guardline's own, in guardline/ui.py.",
+      "files": [
+        {
+          "from": "src/python/request_guards.py",
+          "to": "guardline/_request_guards.py",
+          "sha256": "dd1c36b1e9c112288ba3b9b63b4954c8fc02f7d4fbb1759bb1181ccc67c773f3"
+        }
+      ]
+    }
+  ]
+}

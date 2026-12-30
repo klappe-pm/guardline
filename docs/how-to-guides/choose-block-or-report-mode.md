@@ -24,7 +24,7 @@ The command writes `mode = "report"` to `guardline.toml`, or to a `[tool.guardli
 
 ## Change the Mode Later
 
-Edit the `mode` key in the file, or run `guardline init --force` again with the other mode. To try the other mode for one run without touching the file, pass `--mode` to the command:
+Run `guardline config set mode block`, or `report`. It changes that key and keeps the rest of the file. To try the other mode for one run without touching the file, pass `--mode` to the command:
 
 ```bash
 guardline scan --mode report /path/to/file.txt
@@ -45,7 +45,7 @@ The two pre-commit hooks pass `--mode block` themselves, and the last `--mode` o
 ```yaml
 repos:
   - repo: https://github.com/klappe-pm/guardline
-    rev: v1.0.0
+    rev: v1.1.0
     hooks:
       - id: guardline
         args: [--mode, report, --]
